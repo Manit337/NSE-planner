@@ -1,0 +1,264 @@
+"""Daily job: update NSE data, run the setups in config.json, build the website, email the picks.
+
+Run locally:   python3 scanner/run.py            (writes out/, emails only if mail settings are set)
+Environment:   GMAIL_USER, GMAIL_APP_PASSWORD, MAIL_TO   send the email through Gmail
+               SITE_URL      link to the website in the email
+               CAPITAL       overrides money.capital in config.json (keep your capital private)
+               FORCE_EMAIL=1 send even when NSE has no new data today
+"""
+import html
+import json
+import math
+import os
+import shutil
+import smtplib
+import sys
+from datetime import date, datetime, timedelta, timezone
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import engine as E  # noqa: E402
+import nse  # noqa: E402
+
+ROOT = nse.ROOT
+OUT = os.path.join(ROOT, "out")
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def inr(n):
+    s = f"{abs(round(n)):,}"
+    # Indian grouping: 12,34,567
+    whole = str(abs(round(n)))
+    if len(whole) > 3:
+        head, tail = whole[:-3], whole[-3:]
+        parts = []
+        while len(head) > 2:
+            parts.insert(0, head[-2:])
+            head = head[:-2]
+        if head:
+            parts.insert(0, head)
+        s = ",".join(parts) + "," + tail
+    return ("−₹" if n < 0 else "₹") + s
+
+
+def months_back(d, m):
+    y, mo = d.year, d.month - m
+    while mo < 1:
+        mo += 12
+        y -= 1
+    return date(y, mo, 1)
+
+
+def load_config():
+    cfg = json.load(open(os.environ.get("CONFIG") or os.path.join(ROOT, "config.json")))
+    if os.environ.get("CAPITAL"):
+        cfg["money"]["capital"] = float(os.environ["CAPITAL"])
+    return cfg
+
+
+def main():
+    cfg = load_config()
+    money, scan, mkt, site = cfg["money"], cfg["scan"], cfg["market"], cfg["site"]
+    today = datetime.now(IST).date()
+    months = max(int(site["months"]), int(scan["months"]))
+    print(f"Updating NSE data ({months} months + warm-up)…")
+    days = nse.update(months_back(today, months + 1), today)
+    if not days:
+        sys.exit("No NSE data could be downloaded.")
+    raw, nifty_raw = nse.load(days)
+    asof = days[-1]
+    asof_s = asof.isoformat()
+    print(f"Latest trading day: {asof_s}")
+
+    # ----- website data set: the most traded stocks still trading today -----
+    site_cut = E.cutoff(asof, site["months"])
+    extra = [s.strip().upper() for s in scan.get("extra", []) if s.strip()]
+    cand = []
+    for sym, bars in raw.items():
+        if bars[-1][0] != asof_s or bars[-1][4] < 20:
+            continue
+        bars = [b for b in bars if b[0] >= site_cut]
+        if len(bars) < 40:
+            continue
+        cand.append((sym, E.stats_universe(bars)[1], bars))
+    cand.sort(key=lambda r: (-r[1], r[0]))
+    keep = {s for s, _, _ in cand[:int(site["stocks"])]} | set(extra)
+    site_data = {s: b for s, _, b in cand if s in keep}
+    print(f"Website data: {len(site_data)} stocks from {site_cut}")
+
+    nifty_dates = sorted(nifty_raw)
+    ncl = [nifty_raw[t] for t in nifty_dates]
+    nema = E.ema_of(ncl, int(mkt.get("n", 50)))
+    nifty = {"close": dict(zip(nifty_dates, ncl)),
+             "weak": {t: (not E.isnan(nema[i]) and ncl[i] < nema[i]) for i, t in enumerate(nifty_dates)}}
+    weak_now = bool(nifty_dates) and nifty["weak"][nifty_dates[-1]]
+
+    # ----- scan -----
+    setups = [s for s in cfg["setups"] if s.get("on", True) and s.get("conds")]
+    rank = cfg["rank"]
+    syms = E.pick_universe(site_data, scan, extra)
+    scan_cut = E.cutoff(asof, scan["months"])
+    stocks = []
+    for s in syms:
+        bars = [b for b in site_data[s] if b[0] >= scan_cut]
+        if len(bars) >= 40:
+            d = E.prep(s, bars)
+            if len(d["c"]) >= 40:
+                d["sig"] = E.signals_for(d, setups)
+                stocks.append(d)
+    every = []
+    for d in stocks:
+        d["bt"] = E.every_signal(d, setups)
+        every += d["bt"]
+    print(f"Scanned {len(stocks)} stocks")
+
+    f = {"capital": float(money["capital"]), "risk": float(money["risk"]), "maxpos": E.num(money["maxpos"], 100),
+         "maxtr": int(E.num(money["maxtr"], 1)), "cost": float(money["cost"]), "mkt": mkt["mode"]}
+    risk_rs = f["capital"] * f["risk"] / 100 * (0.5 if weak_now and f["mkt"] == "halve" else 1)
+    sigs = []
+    for d in stocks:
+        i = len(d["c"]) - 1
+        p = d["sig"].get(i)
+        if p:
+            sigs.append({**p, "sym": d["sym"], "date": d["dt"][i], "close": d["c"][i], "rank": E.val(d, rank, i), "bt": E.stat(d["bt"])})
+    sigs.sort(key=lambda s: -E.rank_key(s["rank"]))
+    cash = f["capital"] - float(money.get("invested", 0))
+    slots = 0 if (weak_now and f["mkt"] == "block") else max(0, f["maxtr"] - int(money.get("open", 0)))
+    picks, rest = [], []
+    for s in sigs:
+        q = math.floor(min(risk_rs / (s["entry"] - s["stop"]), f["capital"] * f["maxpos"] / 100 / s["entry"], cash / s["entry"]))
+        if slots > 0 and q >= 1:
+            picks.append({**s, "qty": q})
+            cash -= q * s["entry"]
+            slots -= 1
+        else:
+            rest.append(s)
+
+    bt = E.portfolio(stocks, f, nifty, rank)
+    T, c = bt["trades"], bt["curve"]
+    ret = (bt["final"] / f["capital"] - 1) * 100
+    peak, mdd = -math.inf, 0.0
+    for x in c:
+        peak = max(peak, x["eq"])
+        mdd = min(mdd, x["eq"] / peak - 1)
+    days_n = (date.fromisoformat(c[-1]["t"]) - date.fromisoformat(c[0]["t"])).days if len(c) > 1 else 0
+    cagr = ((bt["final"] / f["capital"]) ** (365 / days_n) - 1) * 100 if days_n > 30 else None
+    n0 = next((x["n"] for x in c if x["n"]), None)
+    n1 = next((x["n"] for x in reversed(c) if x["n"]), None)
+    nret = (n1 / n0 - 1) * 100 if n0 and n1 else None
+    gp = sum(t["pnl"] for t in T if t["pnl"] > 0)
+    gl = -sum(t["pnl"] for t in T if t["pnl"] < 0)
+    st = E.stat(T)
+
+    def clean(p):
+        # No quantities or rupee amounts: the website is public and those would reveal your capital.
+        o = {k: p[k] for k in ("sym", "setup", "type", "entry", "stop", "target", "date", "close", "rank", "bt") if k in p}
+        if E.isnan(o["rank"]):
+            o["rank"] = None  # NaN is not valid JSON
+        return o
+    step = max(1, len(c) // 400)
+    latest = {
+        "asof": asof_s, "generated": datetime.now(IST).isoformat(timespec="minutes"), "weak": weak_now,
+        "risk_pct": f["risk"] * (0.5 if weak_now and f["mkt"] == "halve" else 1), "scanned": len(stocks),
+        "picks": [clean(p) for p in picks], "rest": [clean(p) for p in rest],
+        "backtest": {"ret": ret, "nret": nret, "cagr": cagr, "mdd": mdd * 100, "trades": len(T),
+                     "win": st["w"], "avg": st["avg"], "pf": (gp / gl) if gl else None, "open": bt["open"],
+                     "from": c[0]["t"] if c else None, "to": c[-1]["t"] if c else None,
+                     "setups": [{"name": s["name"], **E.stat([t for t in T if t["setup"] == s["name"]]),
+                                 "every": E.stat([t for t in every if t["setup"] == s["name"]])} for s in setups]},
+        # Equity as % of starting capital (100 = start).
+        "curve": [{"t": x["t"], "eq": round(x["eq"] / f["capital"] * 100, 2), "n": x["n"]} for x in c[::step] + ([c[-1]] if c else [])],
+        "trades": [{k: t[k] for k in ("sym", "setup", "in", "out", "days", "buy", "sell", "why", "r")} for t in T[-200:][::-1]],
+        "config": {k: v for k, v in cfg.items() if k != "money"} | {"money": {k: v for k, v in money.items() if k != "capital"}},
+    }
+    latest["rank_label"] = rank["k"] + (f" {rank.get('n')}" if E.IND.get(rank["k"], {}).get("n") else "")
+
+    # ----- write the website -----
+    if os.path.isdir(OUT):
+        shutil.rmtree(OUT)
+    shutil.copytree(os.path.join(ROOT, "site"), OUT)
+    os.makedirs(os.path.join(OUT, "data"), exist_ok=True)
+    dates = sorted({b[0] for bars in site_data.values() for b in bars})
+    di = {t: i for i, t in enumerate(dates)}
+    hist = {"asof": asof_s, "months": site["months"], "dates": dates,
+            "nifty": [[t, nifty_raw[t]] for t in nifty_dates],
+            "stocks": {s: [[di[b[0]], b[1], b[2], b[3], b[4], b[5]] for b in bars] for s, bars in site_data.items()}}
+    with open(os.path.join(OUT, "data", "history.json"), "w") as fh:
+        json.dump(hist, fh, separators=(",", ":"))
+    with open(os.path.join(OUT, "data", "latest.json"), "w") as fh:
+        json.dump(latest, fh, separators=(",", ":"), default=str)
+    print(f"Website written to out/ ({os.path.getsize(os.path.join(OUT, 'data', 'history.json')) / 1e6:.1f} MB of history)")
+
+    # ----- email -----
+    mail = dict(latest, picks=[dict(clean(p), qty=p["qty"]) for p in picks], risk_rs=risk_rs)
+    body = email_html(mail, f, os.environ.get("SITE_URL", ""))
+    with open(os.path.join(ROOT, "email-preview.html"), "w", encoding="utf-8") as fh:
+        fh.write(body)
+    new_data = asof == today
+    if os.environ.get("GMAIL_USER") and os.environ.get("GMAIL_APP_PASSWORD") and os.environ.get("MAIL_TO"):
+        if new_data or os.environ.get("FORCE_EMAIL") == "1":
+            send(body, mail)
+        else:
+            print(f"No new NSE data for {today} (market holiday?), so no email.")
+    else:
+        print("Mail settings not set: email saved to email-preview.html only.")
+
+
+def fmt(x):
+    return f"{x:,.2f}"
+
+
+def email_html(L, f, site_url):
+    p = L["picks"]
+    d = datetime.fromisoformat(L["asof"]).strftime("%d %b %Y")
+    b = L["backtest"]
+    td = 'style="padding:8px 10px;border-bottom:1px solid #e3e7e5;text-align:right;white-space:nowrap"'
+    tl = 'style="padding:8px 10px;border-bottom:1px solid #e3e7e5;text-align:left;white-space:nowrap"'
+    rows = "".join(
+        f"<tr><td {tl}><b>{html.escape(x['sym'])}</b><br><span style='color:#5a5f6a;font-size:13px'>{html.escape(x['setup'])}</span></td>"
+        f"<td {td}>{'Buy near' if x['type'] == 'open' else 'Above'} {fmt(x['entry'])}</td>"
+        f"<td {td} style='color:#c0362c'>{fmt(x['stop'])}</td><td {td}>{fmt(x['target'])}</td>"
+        f"<td {td}><b>{x['qty']:,}</b></td><td {td}>{inr(x['qty'] * x['entry'])}</td><td {td}>{inr(x['qty'] * (x['entry'] - x['stop']))}</td></tr>"
+        for x in p)
+    head = "".join(f"<th {tl if i == 0 else td}>{h}</th>" for i, h in enumerate(["Stock", "Buy", "Stop-loss", "Target", "Qty", "Needs", "Risk"]))
+    table = (f"<table style='border-collapse:collapse;font-size:14px;width:100%'><thead><tr style='color:#5a5f6a'>{head}</tr></thead><tbody>{rows}</tbody></table>"
+             if p else "<p style='background:#eafaf2;padding:14px;border-radius:8px'>No stock met your setups today. No trade is a valid answer: don't force one.</p>")
+    more = ""
+    if L["rest"]:
+        more = "<p style='color:#5a5f6a;font-size:14px'>Also qualified, no slot or cash left: " + ", ".join(html.escape(x["sym"]) for x in L["rest"][:15]) + "</p>"
+    bt = ""
+    if b["trades"]:
+        bt = (f"<p style='color:#5a5f6a;font-size:14px'>Backtest of these rules on {L['scanned']} stocks, {b['from']} to {b['to']}: "
+              f"{b['ret']:+.1f}% vs Nifty 50 {b['nret']:+.1f}%, {b['trades']} trades, {b['win'] * 100:.0f}% won, "
+              f"worst drawdown {b['mdd']:.1f}%.</p>" if b["nret"] is not None else "")
+    link = f"<p><a href='{html.escape(site_url)}' style='color:#007a47;font-weight:600'>Open the planner</a></p>" if site_url else ""
+    weak = "<p style='color:#9a6200'>Nifty 50 is below its average, so risk per trade is halved.</p>" if L["weak"] and f["mkt"] == "halve" else ""
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#fff;color:#0b0b10;font:15px/1.5 Arial,sans-serif">
+<div style="max-width:680px;margin:0 auto;padding:20px">
+<div style="background:#00a862;color:#fff;padding:18px 20px;border-radius:10px">
+<div style="font-size:14px;opacity:.9">NSE swing trade plan · {d}</div>
+<div style="font-size:28px;font-weight:700">{len(p)} trade{'s' if len(p) != 1 else ''} · risk {inr(L['risk_rs'])} each</div></div>
+{weak}<p>Place each as a buy stop-limit order for the next session. Once filled, set the stop-loss and target with your broker straight away.</p>
+{table}{more}{bt}{link}
+<p style="color:#5a5f6a;font-size:12px">Mechanical rule output for education and research, not investment advice or a recommendation from a SEBI-registered adviser. Prices are unadjusted NSE bhavcopy data.</p>
+</div></body></html>"""
+
+
+def send(body, L):
+    user, pw, to = os.environ["GMAIL_USER"], os.environ["GMAIL_APP_PASSWORD"], os.environ["MAIL_TO"]
+    m = MIMEMultipart("alternative")
+    d = datetime.fromisoformat(L["asof"]).strftime("%d %b %Y")
+    m["Subject"] = f"NSE picks {d}: " + (", ".join(p["sym"] for p in L["picks"]) if L["picks"] else "no trades today")
+    m["From"], m["To"] = user, to
+    text = "\n".join(f"{p['sym']} ({p['setup']}): buy above {p['entry']:.2f}, stop {p['stop']:.2f}, target {p['target']:.2f}, qty {p['qty']}" for p in L["picks"]) or "No trades today."
+    m.attach(MIMEText(text, "plain", "utf-8"))
+    m.attach(MIMEText(body, "html", "utf-8"))
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
+        s.login(user, pw)
+        s.sendmail(user, [x.strip() for x in to.split(",")], m.as_string())
+    print(f"Email sent to {len(to.split(','))} address(es).")
+
+
+if __name__ == "__main__":
+    main()

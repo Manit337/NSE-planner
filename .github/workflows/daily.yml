@@ -1,0 +1,66 @@
+name: Daily NSE scan
+
+on:
+  schedule:
+    - cron: "30 14 * * 1-5"   # 8:00 pm IST, Monday to Friday (GitHub may start it a little late)
+  workflow_dispatch:
+    inputs:
+      force_email:
+        description: "Send the email even if NSE has no new data today"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # NSE files already downloaded on earlier runs, so each day only fetches the newest one.
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: nse-data-${{ github.run_id }}
+          restore-keys: nse-data-
+
+      - name: Scan, build the website and email the picks
+        run: python scanner/run.py
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          CAPITAL: ${{ secrets.CAPITAL }}
+          SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          FORCE_EMAIL: ${{ inputs.force_email && '1' || '0' }}
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: cache
+          key: nse-data-${{ github.run_id }}
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

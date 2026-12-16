@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NSE swing trade planner</title>
+<meta name="claude:search" content="A customisable rule-based swing trade screener and backtester for NSE stocks. You build setups from conditions on price, moving averages, RSI, MACD, volume and more, choose entry, stop-loss and target rules, and it scans hundreds of stocks, sizes each trade to your capital and replays the rules as a portfolio backtest with an equity curve. Looks like a clean white trading worksheet with a green summary band. Also called a stock screener, strategy builder, position size calculator or trade planner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e8f3ec);--mut:light-dark(#5a5f6a,#9db3a6);--line:light-dark(#e3e7e5,#1d3328);--g:#00a862;--gd:light-dark(#007a47,#3fd08f);--mist:light-dark(#eafaf2,#0d2419);--red:light-dark(#c0362c,#ff7a6e);--amb:light-dark(#9a6200,#f0b545)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 10px}
+h2{font-size:26px;line-height:1.15;margin:0 0 6px}
+h4{font-size:16px;margin:14px 0 6px}
+p{margin:0 0 10px;max-width:70ch}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding:28px 0 18px}
+header p,.meta{color:var(--mut)}
+.meta{font-size:14px}
+.band{background:var(--g);color:#fff}
+.band .w{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px;padding-block:20px}
+.band b{display:block;font:600 30px/1.1 "Space Grotesk",sans-serif}
+.band span{font-size:14px;opacity:.92}
+section{padding:26px 0;border-bottom:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:12px}
+label{font-size:14px;color:var(--mut);display:grid;gap:4px}
+input,select,textarea{font:16px Inter,sans-serif;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}
+textarea{min-height:90px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+.wide{grid-column:1/-1}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:0;background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:var(--mist);color:var(--gd)}
+button.x{background:none;color:var(--mut);padding:0 10px;font-size:20px}
+button:disabled{opacity:.5;cursor:wait}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.row select{width:auto}
+.setup{border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}
+.setup.off{opacity:.6}
+.sh{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sh .nm{flex:1 1 200px;font:600 18px "Space Grotesk",sans-serif}
+.chk{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:15px}
+.chk input{width:22px;min-height:22px}
+.cond{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
+.cond select{width:auto;min-height:40px;padding:6px 8px}
+.cond input{width:76px;min-height:40px;padding:6px 8px}
+.cond small{color:var(--mut);font-size:13px}
+.opd{display:flex;gap:4px;align-items:center;flex-wrap:wrap;background:var(--mist);border-radius:8px;padding:4px 6px}
+.lv3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:10px}
+.lv3 > div{display:grid;gap:6px;align-content:start}
+.lv3 .pair{display:flex;gap:6px}
+.lv3 .pair > *{flex:1}
+.acts{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:20px 0}
+#status{color:var(--mut);font-size:14px}
+.bar{height:6px;background:var(--mist);border-radius:3px;overflow:hidden;flex:1 1 200px;max-width:320px}
+.bar i{display:block;height:100%;width:0;background:var(--g);transition:width .2s}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:16px;margin-top:16px}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:10px}
+.card h3{margin:0;font-size:22px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.tag{font:500 13px Inter,sans-serif;padding:2px 10px;border-radius:20px;background:var(--mist);color:var(--gd);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%}
+.lv{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center}
+.lv div{background:var(--mist);border-radius:8px;padding:8px 4px}
+.lv small{display:block;font-size:13px;color:var(--mut)}
+.lv b{font:600 18px "Space Grotesk",sans-serif}
+.lv .s b{color:var(--red)}.lv .t b{color:var(--gd)}
+.qty{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding-top:10px}
+.qty b{font:600 28px "Space Grotesk",sans-serif}
+.live{font-size:14px;font-weight:500}
+.ok{color:var(--gd)}.warn{color:var(--amb)}.bad{color:var(--red)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:12px}
+th,td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:500}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:14px}
+.kp div{border-top:3px solid var(--g);padding-top:8px}
+.kp b{display:block;font:600 24px "Space Grotesk",sans-serif}
+.kp span{font-size:13px;color:var(--mut)}
+#curve{width:100%;height:280px;display:block;margin-top:16px}
+.lg{display:flex;gap:18px;font-size:14px;color:var(--mut);margin-top:6px}
+.lg i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:14px}
+.steps div{border-top:4px solid var(--g);padding-top:10px}
+.steps h3{margin:0 0 4px;font-size:18px}
+.steps p{font-size:15px;color:var(--mut)}
+.msg{background:var(--mist);border-radius:10px;padding:14px 16px;margin-top:14px}
+.empty{color:var(--mut)}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+footer{padding:24px 0 40px;font-size:14px;color:var(--mut)}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header class="w">
+  <h1>Swing trade planner</h1>
+  <p>Build your own setups from conditions, scan hundreds of NSE stocks, and get a buy-above price, stop-loss, target and quantity sized to your capital. The same rules are replayed as a portfolio backtest, so you can see how they would have done.</p>
+</header>
+<div class="band"><div class="w">
+  <div><b id="k-risk">–</b><span>Risk per trade</span></div>
+  <div><b id="k-picks">–</b><span>Trades planned</span></div>
+  <div><b id="k-cap">–</b><span>Capital to deploy</span></div>
+  <div><b id="k-mkt">–</b><span>Nifty 50 trend</span></div>
+  <div><b id="k-bt">–</b><span>Backtest return</span></div>
+</div></div>
+
+<main class="w">
+<form id="f" novalidate>
+<section>
+  <h2>Your money</h2>
+  <div class="grid">
+    <label>Total capital (₹)<input id="capital" type="number" min="1000" step="1000" value="500000" inputmode="numeric"></label>
+    <label>Already invested (₹)<input id="invested" type="number" min="0" step="1000" value="0" inputmode="numeric"></label>
+    <label>Open trades now<input id="open" type="number" min="0" step="1" value="0"></label>
+    <label>Risk per trade (% of capital)<input id="risk" type="number" min="0.1" max="5" step="0.1" value="1"></label>
+    <label>Max in one stock (% of capital)<input id="maxpos" type="number" min="1" max="100" step="1" value="20"></label>
+    <label>Max open trades<input id="maxtr" type="number" min="1" max="30" step="1" value="5"></label>
+    <label>Costs per round trip (%)<input id="cost" type="number" min="0" max="2" step="0.05" value="0.25"></label>
+  </div>
+</section>
+
+<section>
+  <h2>Stocks to scan</h2>
+  <p class="meta">"All NSE stocks" pulls today's full equity list, filters it, and keeps the highest-turnover names up to your limit. More stocks and more history means more data to load: about one call per stock for every 3 months.</p>
+  <div class="grid">
+    <label>Source<select id="src">
+      <option value="all">All NSE stocks (filtered)</option>
+      <option value="traded">Most traded, last 6 weeks</option>
+      <option value="list">Only my list</option>
+    </select></label>
+    <label>Max stocks to scan<input id="uni" type="number" min="10" max="800" step="10" value="150"></label>
+    <label>Min price (₹)<input id="minp" type="number" min="0" step="10" value="50"></label>
+    <label>Max price (₹, 0 = none)<input id="maxp" type="number" min="0" step="100" value="0"></label>
+    <label>Min turnover today (₹ crore)<input id="mintov" type="number" min="0" step="1" value="5"></label>
+    <label>Within % of 52-week high (0 = any)<input id="near52" type="number" min="0" max="100" step="5" value="0"></label>
+    <label>History to load<select id="months">
+      <option value="6">6 months</option><option value="12" selected>12 months</option><option value="18">18 months</option><option value="24">24 months</option>
+    </select></label>
+    <label class="wide">My list: always scan these (comma or new line separated)<textarea id="extra" placeholder="e.g. TCS, HDFCBANK, TATAMOTORS" autocomplete="off"></textarea></label>
+  </div>
+</section>
+
+<section>
+  <h2>Setups</h2>
+  <p class="meta">A stock qualifies for a setup when all of its conditions are true on the latest day. Setups are checked top to bottom and the first match wins. Everything here is saved in this browser.</p>
+  <div id="setups"></div>
+  <div class="row">
+    <select id="tpl" aria-label="Setup template"></select>
+    <button type="button" class="ghost" id="add-setup">Add setup</button>
+  </div>
+  <h4>Market filter</h4>
+  <div class="grid">
+    <label>When Nifty 50 is below its average<select id="mkt">
+      <option value="halve">Halve risk per trade</option><option value="block">Take no new trades</option><option value="off">Ignore the market</option>
+    </select></label>
+    <label>Average length (days)<input id="mktn" type="number" min="5" max="200" step="5" value="50"></label>
+  </div>
+  <h4>Rank picks by (higher first)</h4>
+  <div class="row" id="rank"></div>
+  <details style="margin-top:14px"><summary>Copy or paste setups</summary>
+    <p class="meta">Copy your setups as text to keep or share them, or paste text copied from here to load them.</p>
+    <textarea id="io" aria-label="Setups as text"></textarea>
+    <div class="row"><button type="button" class="ghost" id="copy-setups">Copy setups</button><button type="button" class="ghost" id="load-setups">Load pasted setups</button><button type="button" class="ghost" id="reset-setups">Reset to defaults</button><span class="meta" id="io-msg"></span></div>
+  </details>
+</section>
+
+<div class="acts"><button id="go" type="submit">Scan and backtest</button><button id="stop" type="button" class="ghost" hidden>Stop</button><div class="bar"><i id="pb"></i></div><span id="status" role="status">Set your rules, then scan.</span></div>
+</form>
+
+<section>
+  <h2>Trade plan</h2>
+  <p class="empty" id="res-note">No scan yet.</p>
+  <div class="cards" id="cards"></div>
+</section>
+
+<section>
+  <h2>Other stocks that qualified</h2>
+  <p class="meta">Passed a setup but got no slot or cash after the higher-ranked picks were filled.</p>
+  <div class="scroll"><table id="extra-t"><thead><tr><th>Stock</th><th>Setup</th><th>Buy above</th><th>Stop</th><th>Target</th><th>Rank value</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section>
+  <h2 id="bt-h">Portfolio backtest</h2>
+  <p class="meta" id="bt-note">Replays every signal day by day with your capital, risk, slot limit and costs. An order fills only if the next day trades through the entry; exits at the stop, target, an exit rule or the hold limit. When a day hits both stop and target, the stop is assumed.</p>
+  <div class="kp" id="bt-kp"></div>
+  <svg id="curve" role="img" aria-label="Equity curve"></svg>
+  <div class="lg"><span><i style="background:var(--g)"></i>Your rules</span><span><i style="background:var(--mut)"></i>Nifty 50, same capital</span></div>
+  <h4>By setup</h4>
+  <div class="scroll"><table id="bt-t"><thead><tr><th>Setup</th><th>Portfolio trades</th><th>Win rate</th><th>Avg R</th><th>P&amp;L</th><th>Every signal (no limits)</th><th>Win rate</th><th>Avg R</th></tr></thead><tbody></tbody></table></div>
+  <h4>Trade log</h4>
+  <div class="row"><button type="button" class="ghost" id="copy-log">Copy all trades (CSV)</button><span class="meta" id="log-msg"></span></div>
+  <div class="scroll"><table id="log"><thead><tr><th>Stock</th><th>Setup</th><th>Bought</th><th>Sold</th><th>Days</th><th>Qty</th><th>Buy</th><th>Sell</th><th>Exit</th><th>P&amp;L</th><th>R</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <div class="steps">
+    <div><h3>1. Pick the stocks</h3><p>Today's full NSE equity list (or the most traded, or just your list) is filtered by price, turnover and distance from the 52-week high, then the highest-turnover names are kept.</p></div>
+    <div><h3>2. Load history</h3><p>Daily bhavcopy prices for each stock. Prices aren't adjusted, so anything before a one-day drop of more than 30% (usually a split or bonus) is cut off.</p></div>
+    <div><h3>3. Test the setups</h3><p>Each setup is a list of conditions that must all be true: price against averages, RSI, MACD, volume against its average, breakouts above past highs, returns over a period, and so on.</p></div>
+    <div><h3>4. Set the levels</h3><p>Entry above the signal-day high (or at next open), a stop by ATR, recent low or percent, and a target by reward:risk, percent or ATR. Exit rules can close a trade early.</p></div>
+    <div><h3>5. Size and rank</h3><p>Quantity = rupees at risk ÷ (entry − stop), capped by the max per stock and the cash left. Picks are filled in order of your ranking until slots run out.</p></div>
+    <div><h3>6. Backtest</h3><p>The same rules run day by day across all scanned stocks as one portfolio, with costs, and are compared against simply holding Nifty 50.</p></div>
+  </div>
+</section>
+</main>
+<footer class="w">
+  <p>For education and research only, not investment advice. These are mechanical rule outputs, not recommendations from a SEBI-registered adviser. Backtests use past, unadjusted bhavcopy data and cannot account for slippage, liquidity or circuit limits; past results do not predict future ones. Always place the stop-loss order with your broker as soon as you are filled.</p>
+</footer>
+
+<script>
+{
+const S1 = "Nseindia MCP", S2 = "Nseindia CMdata";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inr = n => (n < 0 ? "−₹" : "₹") + Math.round(Math.abs(n)).toLocaleString("en-IN");
+const px = n => n.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const pct = (n, d = 1) => (n >= 0 ? "+" : "") + n.toFixed(d) + "%";
+const up = x => Math.ceil(x / 0.05 - 1e-9) * 0.05;
+const dn = x => Math.floor(x / 0.05 + 1e-9) * 0.05;
+const rnd = x => Math.round(x / 0.05) * 0.05;
+const localDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/* ---------- indicators ---------- */
+const IND = {
+  close: {l: "Close"}, open: {l: "Open"}, high: {l: "High"}, low: {l: "Low"}, volume: {l: "Volume"},
+  tov: {l: "Turnover (₹ cr)"},
+  sma: {l: "SMA", n: 20}, ema: {l: "EMA", n: 20},
+  rsi: {l: "RSI", n: 14}, atr: {l: "ATR", n: 14}, atrp: {l: "ATR % of price", n: 14},
+  hh: {l: "Highest high of past", n: 20}, ll: {l: "Lowest low of past", n: 20},
+  hc: {l: "Highest close of past", n: 20},
+  avgvol: {l: "Avg volume of past", n: 20},
+  ret: {l: "% return over", n: 63},
+  macd: {l: "MACD line"}, macds: {l: "MACD signal"}, macdh: {l: "MACD histogram"},
+  bbu: {l: "Bollinger upper", n: 20}, bbl: {l: "Bollinger lower", n: 20},
+  num: {l: "Number"}
+};
+const OPS = {gt: ">", lt: "<", ge: "≥", le: "≤", xa: "crosses above", xb: "crosses below"};
+
+function emaOf(a, p, from = 0) {
+  const o = new Array(a.length).fill(NaN);
+  if (a.length < from + p) return o;
+  let s = 0; for (let i = from; i < from + p; i++) s += a[i];
+  o[from + p - 1] = s / p; const k = 2 / (p + 1);
+  for (let i = from + p; i < a.length; i++) o[i] = a[i] * k + o[i-1] * (1 - k);
+  return o;
+}
+function wilder(src, p) {
+  const o = new Array(src.length).fill(NaN); let s = 0;
+  for (let i = 1; i < src.length; i++) {
+    if (i <= p) { s += src[i]; if (i === p) o[i] = s / p; } else o[i] = (o[i-1] * (p - 1) + src[i]) / p;
+  }
+  return o;
+}
+function roll(a, n, f, excl) {
+  const o = new Array(a.length).fill(NaN);
+  for (let i = 0; i < a.length; i++) {
+    const e = excl ? i - 1 : i, s = e - n + 1;
+    if (s < 0) continue;
+    let v = f === "max" ? -Infinity : f === "min" ? Infinity : 0;
+    for (let j = s; j <= e; j++) v = f === "max" ? Math.max(v, a[j]) : f === "min" ? Math.min(v, a[j]) : v + a[j];
+    o[i] = f === "sum" ? v / n : v;
+  }
+  return o;
+}
+function series(d, k, n) {
+  const key = k + ":" + n;
+  if (d.m[key]) return d.m[key];
+  let s;
+  switch (k) {
+    case "close": s = d.c; break; case "open": s = d.o; break; case "high": s = d.h; break; case "low": s = d.l; break; case "volume": s = d.v; break;
+    case "tov": s = d.c.map((c, i) => c * d.v[i] / 1e7); break;
+    case "sma": s = roll(d.c, n, "sum", false); break;
+    case "ema": s = emaOf(d.c, n); break;
+    case "rsi": {
+      const g = d.c.map((c, i) => i ? Math.max(c - d.c[i-1], 0) : 0), l = d.c.map((c, i) => i ? Math.max(d.c[i-1] - c, 0) : 0);
+      const ag = wilder(g, n), al = wilder(l, n);
+      s = ag.map((x, i) => isNaN(x) ? NaN : al[i] === 0 ? 100 : 100 - 100 / (1 + x / al[i])); break;
+    }
+    case "atr": s = wilder(d.c.map((c, i) => i ? Math.max(d.h[i] - d.l[i], Math.abs(d.h[i] - d.c[i-1]), Math.abs(d.l[i] - d.c[i-1])) : 0), n); break;
+    case "atrp": { const a = series(d, "atr", n); s = a.map((x, i) => x / d.c[i] * 100); break; }
+    case "hh": s = roll(d.h, n, "max", true); break;
+    case "ll": s = roll(d.l, n, "min", true); break;
+    case "hc": s = roll(d.c, n, "max", true); break;
+    case "avgvol": s = roll(d.v, n, "sum", true); break;
+    case "ret": s = d.c.map((c, i) => i >= n ? (c / d.c[i-n] - 1) * 100 : NaN); break;
+    case "macd": { const a = emaOf(d.c, 12), b = emaOf(d.c, 26); s = a.map((x, i) => x - b[i]); break; }
+    case "macds": { const m = series(d, "macd", 0); s = emaOf(m, 9, 25); break; }
+    case "macdh": { const m = series(d, "macd", 0), g = series(d, "macds", 0); s = m.map((x, i) => x - g[i]); break; }
+    case "bbu": case "bbl": {
+      const mid = series(d, "sma", n), sg = k === "bbu" ? 1 : -1;
+      s = d.c.map((_, i) => { if (i < n - 1) return NaN; let q = 0; for (let j = i - n + 1; j <= i; j++) q += (d.c[j] - mid[i]) ** 2; return mid[i] + sg * 2 * Math.sqrt(q / n); });
+      break;
+    }
+    default: s = d.c.map(() => NaN);
+  }
+  return (d.m[key] = s);
+}
+function val(d, o, i) {
+  if (o.k === "num") return +o.v;
+  const j = i - (+o.ago || 0);
+  if (j < 0) return NaN;
+  const x = series(d, o.k, +o.n || IND[o.k].n || 0)[j];
+  return x * (o.m === "" || o.m == null ? 1 : +o.m);
+}
+function test(d, c, i) {
+  const a = val(d, c.l, i), b = val(d, c.r, i);
+  if (isNaN(a) || isNaN(b)) return false;
+  switch (c.op) {
+    case "gt": return a > b; case "lt": return a < b; case "ge": return a >= b; case "le": return a <= b;
+    case "xa": case "xb": {
+      const pa = val(d, c.l, i - 1), pb = val(d, c.r, i - 1);
+      if (isNaN(pa) || isNaN(pb)) return false;
+      return c.op === "xa" ? a > b && pa <= pb : a < b && pa >= pb;
+    }
+  }
+  return false;
+}
+const all = (d, cs, i) => cs.length > 0 && cs.every(c => test(d, c, i));
+const any = (d, cs, i) => cs.some(c => test(d, c, i));
+
+/* ---------- levels ---------- */
+function plan(d, st, i) {
+  if (!all(d, st.conds, i)) return null;
+  const a = series(d, "atr", 14)[i];
+  if (!(a > 0)) return null;
+  const entry = st.entry.type === "open" ? d.c[i] : up(d.h[i] + (+st.entry.buf || 0) * a);
+  let dist;
+  if (st.stop.type === "atr") dist = (+st.stop.k || 2) * a;
+  else if (st.stop.type === "pct") dist = entry * (+st.stop.p || 5) / 100;
+  else { let lo = Infinity; const n = Math.max(1, +st.stop.n || 5); for (let j = Math.max(0, i - n + 1); j <= i; j++) lo = Math.min(lo, d.l[j]); dist = entry - (lo - 0.1 * a); }
+  if (+st.stop.lo > 0) dist = Math.max(dist, +st.stop.lo * a);
+  if (+st.stop.hi > 0) dist = Math.min(dist, +st.stop.hi * a);
+  if (!(dist > 0) || dist >= entry * 0.9) return null;
+  const v = +st.target.v || 2;
+  const td = st.target.type === "pct" ? entry * v / 100 : st.target.type === "atr" ? v * a : v * dist;
+  return {setup: st.name, st, type: st.entry.type, entry, stop: dn(entry - dist), target: rnd(entry + td), dist, td, atr: a};
+}
+function fillAt(d, p, j) {
+  if (p.type === "open") { const f = d.o[j]; return {fill: f, stop: dn(f - p.dist), target: rnd(f + p.td)}; }
+  if (d.h[j] < p.entry) return null;
+  const f = Math.max(p.entry, d.o[j]);
+  if (f >= p.target) return null;
+  return {fill: f, stop: p.stop, target: p.target};
+}
+function exitAt(d, P, j) {
+  const o = d.o[j];
+  if (j > P.fi && o <= P.stop) return [o, "Stop (gap)"];
+  if (d.l[j] <= P.stop) return [P.stop, "Stop"];
+  if (j > P.fi && o >= P.target) return [o, "Target (gap)"];
+  if (d.h[j] >= P.target) return [P.target, "Target"];
+  if (P.st.exits.length && any(d, P.st.exits, j)) return [d.c[j], "Exit rule"];
+  if (j - P.fi + 1 >= (+P.st.hold || 20)) return [d.c[j], "Time"];
+  return null;
+}
+
+/* ---------- setups: templates and defaults ---------- */
+const O = (k, n, extra) => Object.assign({k, n: n ?? IND[k].n ?? "", ago: 0, m: 1}, extra || {});
+const N = v => ({k: "num", v});
+const C = (l, op, r) => ({l, op, r});
+const base = (name, conds, more) => Object.assign({name, on: true, conds,
+  entry: {type: "high", buf: 0.1}, stop: {type: "low", n: 5, k: 2, p: 5, lo: 1, hi: 2}, target: {type: "r", v: 2}, hold: 20, exits: []}, more || {});
+const UPTREND = () => [C(O("close"), "gt", O("ema", 20)), C(O("ema", 20), "gt", O("ema", 50)), C(O("ema", 50), "gt", O("ema", 50, {ago: 10}))];
+const TPL = {
+  breakout: () => base("Breakout", [...UPTREND(), C(O("close"), "gt", O("hh", 20)), C(O("volume"), "ge", O("avgvol", 20, {m: 1.5})), C(O("rsi"), "ge", N(55)), C(O("rsi"), "le", N(78))]),
+  pullback: () => base("Pullback to 20 EMA", [...UPTREND(), C(O("low"), "le", O("ema", 20, {m: 1.01})), C(O("close"), "gt", O("open")), C(O("rsi"), "ge", N(40)), C(O("rsi"), "le", N(60))]),
+  high52: () => base("Near 52-week high", [C(O("close"), "ge", O("hh", 250, {m: 0.97})), C(O("ret"), "ge", N(20)), C(O("close"), "gt", O("ema", 50)), C(O("tov"), "ge", N(5))], {stop: {type: "atr", n: 5, k: 2, p: 5, lo: 0, hi: 0}, target: {type: "r", v: 3}, hold: 40, exits: [C(O("close"), "lt", O("ema", 20))]}),
+  rsi: () => base("RSI bounce in uptrend", [C(O("close"), "gt", O("sma", 200)), C(O("rsi"), "xa", N(35))], {entry: {type: "open", buf: 0}, stop: {type: "atr", n: 5, k: 1.5, p: 5, lo: 0, hi: 0}, target: {type: "r", v: 2}, hold: 15}),
+  macd: () => base("MACD cross above zero", [C(O("macd"), "xa", O("macds")), C(O("macd"), "gt", N(0)), C(O("close"), "gt", O("ema", 50))], {exits: [C(O("macd"), "xb", O("macds"))]}),
+  golden: () => base("Golden cross", [C(O("ema", 50), "xa", O("ema", 200))], {entry: {type: "open", buf: 0}, stop: {type: "pct", n: 5, k: 2, p: 8, lo: 0, hi: 0}, target: {type: "pct", v: 20}, hold: 60, exits: [C(O("ema", 50), "xb", O("ema", 200))]}),
+  volume: () => base("Volume surge up day", [C(O("volume"), "ge", O("avgvol", 20, {m: 3})), C(O("ret", 1), "ge", N(3)), C(O("close"), "gt", O("ema", 20))]),
+  bb: () => base("Bollinger squeeze breakout", [C(O("close"), "xa", O("bbu")), C(O("close"), "gt", O("sma", 50))], {exits: [C(O("close"), "lt", O("sma", 20))]}),
+  blank: () => base("My setup", [C(O("close"), "gt", O("ema", 20))])
+};
+const TPL_NAMES = {breakout: "Breakout on volume", pullback: "Pullback to 20 EMA", high52: "Near 52-week high", rsi: "RSI bounce in uptrend", macd: "MACD cross", golden: "Golden cross 50/200", volume: "Volume surge", bb: "Bollinger breakout", blank: "Blank setup"};
+$("tpl").innerHTML = Object.entries(TPL_NAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+
+/* ---------- state & storage ---------- */
+const FIELDS = ["capital","invested","open","risk","maxpos","maxtr","cost","src","uni","minp","maxp","mintov","near52","months","extra","mkt","mktn"];
+const KEY = "nse-planner-v2";
+let S = {setups: [TPL.breakout(), TPL.pullback()], rank: O("ret", 63)};
+try {
+  const old = JSON.parse(localStorage.getItem("nse-planner-inputs") || "{}");
+  ["capital","invested","open","risk","maxpos","maxtr","extra"].forEach(k => { if (old[k] != null) $(k).value = old[k]; });
+  if (old.rr) S.setups.forEach(s => s.target.v = +old.rr);
+  const sv = JSON.parse(localStorage.getItem(KEY) || "null");
+  if (sv) { FIELDS.forEach(k => { if (sv.f && sv.f[k] != null) $(k).value = sv.f[k]; }); if (Array.isArray(sv.setups)) S.setups = sv.setups; if (sv.rank) S.rank = sv.rank; }
+} catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({f: Object.fromEntries(FIELDS.map(k => [k, $(k).value])), setups: S.setups, rank: S.rank})); } catch (e) {} };
+
+/* ---------- setup editor ---------- */
+const sel = (p, opts, v) => `<select data-p="${p}">${Object.entries(opts).map(([k, l]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+const num = (p, v, step = "any", lbl = "") => `<input type="number" step="${step}" data-p="${p}" value="${esc(v ?? "")}"${lbl ? ` aria-label="${lbl}"` : ""}>`;
+const INDL = Object.fromEntries(Object.entries(IND).map(([k, v]) => [k, v.l]));
+function opd(p, o, right) {
+  let h = sel(p + ".k", right ? INDL : Object.fromEntries(Object.entries(INDL).filter(([k]) => k !== "num")), o.k);
+  if (o.k === "num") return `<span class="opd">${h}${num(p + ".v", o.v, "any", "Value")}</span>`;
+  if (IND[o.k].n) h += num(p + ".n", o.n, "1", "Length") + `<small>days</small>`;
+  if (right) h += `<small>×</small>` + num(p + ".m", o.m, "any", "Multiplier");
+  h += num(p + ".ago", o.ago, "1", "Days ago") + `<small>days ago</small>`;
+  return `<span class="opd">${h}</span>`;
+}
+const condRow = (p, c, li) => `<div class="cond">${opd(p + ".l", c.l, false)}${sel(p + ".op", OPS, c.op)}${opd(p + ".r", c.r, true)}<button type="button" class="x" data-a="delc" data-list="${li}" aria-label="Remove condition">×</button></div>`;
+function setupHTML(s, i) {
+  const P = `${i}.`;
+  return `<div class="setup${s.on ? "" : " off"}" data-i="${i}">
+  <div class="sh"><input class="nm" data-p="${P}name" value="${esc(s.name)}" aria-label="Setup name">
+    <label class="chk"><input type="checkbox" data-p="${P}on"${s.on ? " checked" : ""}>On</label>
+    <button type="button" class="ghost" data-a="up" aria-label="Move up">↑</button>
+    <button type="button" class="ghost" data-a="dup">Duplicate</button>
+    <button type="button" class="ghost" data-a="del">Delete</button></div>
+  <h4>Buy when all of these are true</h4>
+  ${s.conds.map((c, j) => condRow(`${P}conds.${j}`, c, `conds.${j}`)).join("")}
+  <div class="row"><button type="button" class="ghost" data-a="addc" data-list="conds">+ Condition</button></div>
+  <div class="lv3">
+    <div><h4>Entry</h4>${sel(P + "entry.type", {high: "Buy above signal-day high", open: "Buy at next day's open"}, s.entry.type)}
+      ${s.entry.type === "high" ? `<label>Buffer above high (× ATR)${num(P + "entry.buf", s.entry.buf)}</label>` : ""}</div>
+    <div><h4>Stop-loss</h4>${sel(P + "stop.type", {low: "Below recent low", atr: "ATR multiple", pct: "Percent below entry"}, s.stop.type)}
+      ${s.stop.type === "low" ? `<label>Lowest low of last (days)${num(P + "stop.n", s.stop.n, "1")}</label>` : s.stop.type === "atr" ? `<label>ATR multiple${num(P + "stop.k", s.stop.k)}</label>` : `<label>Percent${num(P + "stop.p", s.stop.p)}</label>`}
+      <div class="pair"><label>Min (× ATR, 0 = none)${num(P + "stop.lo", s.stop.lo)}</label><label>Max (× ATR, 0 = none)${num(P + "stop.hi", s.stop.hi)}</label></div></div>
+    <div><h4>Target and exit</h4>${sel(P + "target.type", {r: "Reward : risk multiple", pct: "Percent above entry", atr: "ATR multiple"}, s.target.type)}
+      <label>${s.target.type === "r" ? "R multiple" : s.target.type === "pct" ? "Percent" : "ATR multiple"}${num(P + "target.v", s.target.v)}</label>
+      <label>Max days to hold${num(P + "hold", s.hold, "1")}</label></div>
+  </div>
+  <h4>Sell early if any of these is true (at the close)</h4>
+  ${s.exits.length ? s.exits.map((c, j) => condRow(`${P}exits.${j}`, c, `exits.${j}`)).join("") : `<p class="meta">None: only stop, target or time limit.</p>`}
+  <div class="row"><button type="button" class="ghost" data-a="addc" data-list="exits">+ Exit condition</button></div>
+</div>`;
+}
+function renderSetups() {
+  $("setups").innerHTML = S.setups.length ? S.setups.map(setupHTML).join("") : `<p class="msg">No setups. Add one from a template below.</p>`;
+  $("rank").innerHTML = opd("r.rank", S.rank, false);
+}
+function setPath(path, raw, el) {
+  const parts = path.split(".");
+  let o = parts[0] === "r" ? S : S.setups, ks = parts[0] === "r" ? parts.slice(1) : parts;
+  for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]];
+  const k = ks[ks.length - 1];
+  o[k] = el.type === "checkbox" ? el.checked : el.type === "number" ? (raw === "" ? "" : +raw) : raw;
+  if (k === "k" && el.tagName === "SELECT") { if (raw === "num") { o.v = o.v ?? 50; } else { o.n = IND[raw].n ?? ""; o.m = o.m ?? 1; o.ago = o.ago ?? 0; } }
+}
+function onEdit(e) {
+  const el = e.target, p = el.dataset && el.dataset.p;
+  if (!p) return;
+  setPath(p, el.value, el);
+  save();
+  if (el.tagName === "SELECT" || el.type === "checkbox") renderSetups();
+}
+["setups", "rank"].forEach(id => { $(id).addEventListener("change", onEdit); $(id).addEventListener("input", e => { if (e.target.tagName === "INPUT" && e.target.type !== "checkbox") onEdit(e); }); });
+$("setups").addEventListener("click", e => {
+  const b = e.target.closest("button[data-a]"); if (!b) return;
+  const i = +b.closest(".setup").dataset.i, s = S.setups[i], a = b.dataset.a;
+  if (a === "del") S.setups.splice(i, 1);
+  else if (a === "dup") S.setups.splice(i + 1, 0, Object.assign(clone(s), {name: s.name + " copy"}));
+  else if (a === "up" && i > 0) [S.setups[i-1], S.setups[i]] = [S.setups[i], S.setups[i-1]];
+  else if (a === "addc") s[b.dataset.list].push(C(O("close"), "gt", O("ema", 20)));
+  else if (a === "delc") { const [li, j] = b.dataset.list.split("."); s[li].splice(+j, 1); }
+  save(); renderSetups();
+});
+$("add-setup").addEventListener("click", () => { S.setups.push(TPL[$("tpl").value]()); save(); renderSetups(); });
+$("copy-setups").addEventListener("click", async () => {
+  const t = JSON.stringify({setups: S.setups, rank: S.rank});
+  $("io").value = t;
+  try { await navigator.clipboard.writeText(t); $("io-msg").textContent = "Copied."; } catch (e) { $("io-msg").textContent = "Copy blocked here: select the text above and copy it."; }
+});
+$("load-setups").addEventListener("click", () => {
+  try {
+    const j = JSON.parse($("io").value);
+    const ok = x => x && typeof x.name === "string" && Array.isArray(x.conds) && x.entry && x.stop && x.target && Array.isArray(x.exits);
+    if (!Array.isArray(j.setups) || !j.setups.every(ok)) throw 0;
+    S.setups = j.setups; if (j.rank && j.rank.k in IND) S.rank = j.rank;
+    save(); renderSetups(); $("io-msg").textContent = `Loaded ${j.setups.length} setups.`;
+  } catch (e) { $("io-msg").textContent = "That text isn't a set of setups copied from this page."; }
+});
+$("reset-setups").addEventListener("click", () => { S.setups = [TPL.breakout(), TPL.pullback()]; S.rank = O("ret", 63); save(); renderSetups(); $("io-msg").textContent = "Reset."; });
+FIELDS.forEach(k => $(k).addEventListener("change", save));
+renderSetups();
+
+/* ---------- connector calls ---------- */
+let mcp = null;
+const mcpReady = (window.claude && window.claude.use) ? window.claude.use("mcp").then(m => (mcp = m)).catch(() => null) : Promise.resolve(null);
+const FATAL = new Set(["needs_reauth","server_not_connected","selection_required","approval_required","not_in_manifest","blocked_by_policy","not_granted","capability_disabled","capability_removed","held_export"]);
+const errText = e => {
+  const c = e && e.code, s = (e && e.server) || "the NSE connector";
+  if (c === "needs_reauth") return `${s} needs reconnecting: claude.ai Settings → Connectors.`;
+  if (c === "server_not_connected" || c === "selection_required") return `${s} isn't connected. Check claude.ai Settings → Connectors.`;
+  if (c === "approval_required") return `This page needs your approval to use ${s}. Press Scan again and choose Allow.`;
+  if (c === "not_in_manifest" || c === "blocked_by_policy") return `${s} is not available to this page in this view.`;
+  if (c === "held_export" && e.message) return e.message;
+  if (c === "not_granted" || c === "capability_disabled" || c === "capability_removed" || c === "held_export") return "Connectors can't run in this view. Open the page on claude.ai.";
+  if (c === "server_unavailable") return `${s} did not answer. Try again in a minute.`;
+  return (e && e.message) ? String(e.message) : "Something went wrong talking to the connector.";
+};
+async function call(server, tool, input, stale = 30 * 60e3) {
+  const opt = {cache: {staleTime: stale, gcTime: Math.max(stale, 60 * 60e3)}};
+  let r;
+  try { r = await mcp.callTool(server, tool, input, opt); }
+  catch (e) {
+    if (!(e && e.retryable)) throw e;
+    await new Promise(res => setTimeout(res, (e.retryAfterMs || 1500) + Math.random() * 1000));
+    r = await mcp.callTool(server, tool, input, opt);
+  }
+  let p = r.payload;
+  if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) {} }
+  return p;
+}
+let stopFlag = false;
+async function pool(items, n, fn, tick) {
+  let i = 0, done = 0; const out = new Array(items.length);
+  await Promise.all(Array.from({length: Math.min(n, items.length)}, async () => {
+    while (i < items.length && !stopFlag) { const k = i++; out[k] = await fn(items[k]); tick && tick(++done, items.length); }
+  }));
+  return out;
+}
+
+/* ---------- data ---------- */
+function chunkEnds(months) {
+  const t = new Date(), ends = ["today"];
+  for (let k = 1; k < Math.ceil(months / 3); k++) ends.push(localDate(new Date(t.getFullYear(), t.getMonth() - 3 * k + 1, 0)));
+  return ends;
+}
+async function history(sym, ends) {
+  const parts = await Promise.all(ends.map((e, k) => call(S1, "get_stock_history", {symbol: sym, months: 3, endDate: e}, k ? 7 * 864e5 : 30 * 60e3)));
+  const rows = parts.flatMap(p => (p && p.data) || []).filter(x => x && (x.series === "EQ" || x.series === "BE" || !x.series));
+  const seen = new Set();
+  return rows.filter(x => !seen.has(x.date) && seen.add(x.date)).sort((x, y) => x.date < y.date ? -1 : 1);
+}
+function prep(sym, bars) {
+  let cut = 0;
+  for (let i = 1; i < bars.length; i++) if (+bars[i].close < 0.7 * +bars[i-1].close) cut = i; // split/bonus in unadjusted data
+  bars = bars.slice(cut);
+  const d = {sym, o: [], h: [], l: [], c: [], v: [], dt: [], m: {}, cut: cut > 0};
+  bars.forEach(b => { d.o.push(+b.open); d.h.push(+b.high); d.l.push(+b.low); d.c.push(+b.close); d.v.push(+b.volume); d.dt.push(b.date); });
+  d.ix = new Map(d.dt.map((x, i) => [x, i]));
+  return d;
+}
+async function snapshotAll(prefix = "", depth = 0) {
+  const pre = prefix ? [prefix] : [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"];
+  const out = [];
+  await pool(pre, 6, async p => {
+    let r;
+    try { r = await call(S2, "cm_get_equity_stocks", {limit: 500, symbolFilter: p}, 10 * 60e3); }
+    catch (e) { if (e && e.code === "response_too_large" && depth < 2) { for (const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&-") out.push(...await snapshotAll(p + c, depth + 1)); return; } throw e; }
+    const L = (r && r.stocks) || [];
+    if (L.length >= 500 && depth < 2) { for (const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&-") out.push(...await snapshotAll(p + c, depth + 1)); return; }
+    out.push(...L);
+  });
+  return out;
+}
+async function universe(f, extra, live) {
+  if (f.src === "list") return extra;
+  let rows;
+  if (f.src === "all") {
+    const snap = await snapshotAll();
+    snap.forEach(s => live.set(s.symbol, +s.lastTradedPrice));
+    rows = snap.filter(s => s.series === "EQ").map(s => ({sym: s.symbol, p: +s.lastTradedPrice, tov: +s.value, hi: +s.fiftyTwoWeekHigh}));
+  } else {
+    const t = new Date(), m = new Map();
+    const lists = await Promise.all([0, 7, 14, 21, 28, 35].map(k => call(S1, "get_top_by_volume", {date: localDate(new Date(t.getFullYear(), t.getMonth(), t.getDate() - k)), n: 50, sortBy: "value"})));
+    lists.forEach(L => ((L && L.stocks) || []).forEach(s => {
+      if (s.series && s.series !== "EQ") return;
+      const r = m.get(s.symbol) || {sym: s.symbol, p: +s.close, tov: 0, hi: 0};
+      r.tov += (+s.traded_value || 0) / 1e7 / 6; m.set(s.symbol, r);
+    }));
+    rows = [...m.values()];
+  }
+  rows = rows.filter(r => r.p >= f.minp && (!f.maxp || r.p <= f.maxp) && r.tov >= f.mintov && (!f.near52 || !r.hi || r.p >= r.hi * (1 - f.near52 / 100)));
+  rows.sort((a, b) => b.tov - a.tov);
+  return [...new Set([...extra, ...rows.slice(0, f.uni).map(r => r.sym)])];
+}
+
+/* ---------- backtests ---------- */
+function signalsFor(d, setups) {
+  const sig = new Map();
+  for (let i = 30; i < d.c.length; i++) for (const st of setups) { const p = plan(d, st, i); if (p) { sig.set(i, p); break; } }
+  return sig;
+}
+function everySignal(d, setups) {
+  const out = [];
+  for (const st of setups) {
+    let k = 30;
+    while (k < d.c.length - 1) {
+      const p = d.sig.get(k);
+      if (!p || p.st !== st) { k++; continue; }
+      const f = fillAt(d, p, k + 1);
+      if (!f) { k++; continue; }
+      const P = {st, fi: k + 1, ...f};
+      let x = null, j = k + 1;
+      for (; j < d.c.length; j++) if ((x = exitAt(d, P, j))) break;
+      if (!x) break;
+      out.push({setup: st.name, r: (x[0] - f.fill) / (f.fill - f.stop)});
+      k = j + 1;
+    }
+  }
+  return out;
+}
+function portfolio(stocks, f, nifty) {
+  const dates = [...new Set(stocks.flatMap(d => d.dt))].sort();
+  const bySig = new Map();
+  stocks.forEach(d => d.sig.forEach((p, i) => { const t = d.dt[i]; if (!bySig.has(t)) bySig.set(t, []); bySig.get(t).push({d, p, rank: val(d, S.rank, i)}); }));
+  const costH = f.cost / 200;
+  let cash = f.capital, pos = [], pend = [], trades = [], curve = [], started = false, prev = null;
+  const equity = () => cash + pos.reduce((a, p) => a + p.q * p.lc, 0);
+  const close = (P, x, t) => {
+    cash += P.q * x[0] * (1 - costH);
+    const pnl = P.q * (x[0] * (1 - costH) - P.fill * (1 + costH));
+    trades.push({sym: P.d.sym, setup: P.st.name, in: P.t0, out: t, days: P.d.ix.get(t) - P.fi + 1, q: P.q, buy: P.fill, sell: x[0], why: x[1], pnl, r: (x[0] - P.fill) / (P.fill - P.stop)});
+  };
+  for (const t of dates) {
+    pos = pos.filter(P => { const j = P.d.ix.get(t); if (j == null) return true; P.lc = P.d.c[j]; const x = exitAt(P.d, P, j); if (x) { close(P, x, t); return false; } return true; });
+    const weak = nifty && prev ? nifty.weak.get(prev) : false;
+    if (!(weak && f.mkt === "block")) {
+      pend.sort((a, b) => (isNaN(b.rank) ? -Infinity : b.rank) - (isNaN(a.rank) ? -Infinity : a.rank));
+      for (const o of pend) {
+        if (pos.length >= f.maxtr) break;
+        const j = o.d.ix.get(t);
+        if (j == null || pos.some(P => P.d === o.d)) continue;
+        const fl = fillAt(o.d, o.p, j);
+        if (!fl) continue;
+        const eq = equity(), rs = eq * f.risk / 100 * (weak && f.mkt === "halve" ? 0.5 : 1);
+        const q = Math.floor(Math.min(rs / (fl.fill - fl.stop), eq * f.maxpos / 100 / fl.fill, cash / (fl.fill * (1 + costH))));
+        if (q < 1) continue;
+        cash -= q * fl.fill * (1 + costH);
+        const P = {d: o.d, st: o.p.st, fi: j, t0: t, q, lc: o.d.c[j], ...fl};
+        const x = exitAt(o.d, P, j);
+        if (x) close(P, x, t); else pos.push(P);
+      }
+    }
+    pend = (bySig.get(t) || []).filter(o => !pos.some(P => P.d === o.d));
+    if (pend.length || pos.length) started = true;
+    if (started) curve.push({t, eq: equity(), n: nifty ? nifty.close.get(t) : undefined});
+    prev = t;
+  }
+  return {trades, curve, open: pos.length, final: equity()};
+}
+
+/* ---------- rendering ---------- */
+function setProg(p, t) { if (p != null) $("pb").style.width = Math.round(p * 100) + "%"; if (t) $("status").textContent = t; }
+function liveState(p, ltp) {
+  if (ltp == null || isNaN(ltp)) return ["", "Live price unavailable"];
+  if (p.type === "open") return ["", `Live ₹${px(ltp)}: buy at next open, then set stop ${px(p.stop)} and target ${px(p.target)} from your fill`];
+  if (ltp <= p.stop) return ["bad", `Live ₹${px(ltp)}: below stop, skip this one`];
+  if (ltp >= p.entry + 0.5 * p.dist) return ["warn", `Live ₹${px(ltp)}: ran past entry, don't chase`];
+  if (ltp >= p.entry) return ["ok", `Live ₹${px(ltp)}: above entry, trade is live`];
+  return ["", `Live ₹${px(ltp)}: waiting, buy only above ₹${px(p.entry)}`];
+}
+const rankLbl = () => IND[S.rank.k].l + (IND[S.rank.k].n ? ` ${S.rank.n}` : "");
+function card(p) {
+  const [cls, txt] = liveState(p, p.ltp), risk = p.entry - p.stop;
+  return `<article class="card">
+    <h3>${esc(p.sym)} <span class="tag">${esc(p.setup)}</span></h3>
+    <div class="lv"><div><small>${p.type === "open" ? "Buy near" : "Buy above"}</small><b>${px(p.entry)}</b></div><div class="s"><small>Stop-loss</small><b>${px(p.stop)}</b></div><div class="t"><small>Target</small><b>${px(p.target)}</b></div></div>
+    <div class="qty"><span class="meta">Quantity</span><b>${p.qty.toLocaleString("en-IN")} sh</b></div>
+    <div class="meta">Needs ${inr(p.qty * p.entry)} · Risk ${inr(p.qty * risk)} (${(risk / p.entry * 100).toFixed(1)}% stop) · Reward ${inr(p.qty * (p.target - p.entry))}</div>
+    <div class="meta">${esc(rankLbl())}: ${isNaN(p.rank) ? "–" : p.rank.toFixed(2)} · past signals ${p.bt.n ? `${p.bt.n}, ${(p.bt.w * 100).toFixed(0)}% won, avg ${p.bt.avg >= 0 ? "+" : ""}${p.bt.avg.toFixed(2)}R` : "none"} · signal on ${esc(p.date)}</div>
+    <div class="live ${cls}">${esc(txt)}</div>
+  </article>`;
+}
+let lastCurve = null;
+function drawCurve() {
+  const svg = $("curve"), c = lastCurve;
+  if (!c || c.length < 2) { svg.innerHTML = ""; return; }
+  const W = svg.clientWidth || 600, H = svg.clientHeight || 280, pl = 70, pr = 12, pt = 12, pb = 26;
+  const n0 = c.find(x => x.n)?.n, cap = c[0].eq;
+  const nv = c.map(x => x.n && n0 ? cap * x.n / n0 : NaN);
+  const vals = [...c.map(x => x.eq), ...nv.filter(x => !isNaN(x))];
+  let lo = Math.min(...vals), hi = Math.max(...vals); if (hi === lo) hi = lo + 1;
+  const X = i => pl + (W - pl - pr) * i / (c.length - 1), Y = v => pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo));
+  const line = (arr, col, w) => { let d = "", on = false; arr.forEach((v, i) => { if (isNaN(v)) { on = false; return; } d += (on ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1); on = true; }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`; };
+  let g = "";
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = Y(v); g += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${pl - 8}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--mut)">${esc(inr(v))}</text>`; }
+  g += `<text x="${pl}" y="${H - 6}" font-size="12" fill="var(--mut)">${esc(c[0].t)}</text><text x="${W - pr}" y="${H - 6}" text-anchor="end" font-size="12" fill="var(--mut)">${esc(c[c.length - 1].t)}</text>`;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = g + line(nv, "var(--mut)", 1.5) + line(c.map(x => x.eq), "var(--g)", 2.5);
+}
+const curveRO = new ResizeObserver(drawCurve); curveRO.observe($("curve"));
+let lastTrades = [];
+$("copy-log").addEventListener("click", async () => {
+  if (!lastTrades.length) { $("log-msg").textContent = "Run a scan first."; return; }
+  const csv = ["Stock,Setup,Bought,Sold,Days,Qty,Buy,Sell,Exit,PnL,R", ...lastTrades.map(t => [t.sym, `"${t.setup.replace(/"/g, '""')}"`, t.in, t.out, t.days, t.q, t.buy.toFixed(2), t.sell.toFixed(2), t.why, t.pnl.toFixed(0), t.r.toFixed(2)].join(","))].join("\n");
+  try { await navigator.clipboard.writeText(csv); $("log-msg").textContent = `Copied ${lastTrades.length} trades.`; } catch (e) { $("log-msg").textContent = "Copy was blocked in this view."; }
+});
+const stat = L => { const n = L.length, w = n ? L.filter(x => x.r > 0).length / n : 0, avg = n ? L.reduce((a, x) => a + x.r, 0) / n : 0; return {n, w, avg}; };
+
+/* ---------- run ---------- */
+async function run(ev) {
+  ev.preventDefault();
+  save();
+  const v = k => +$(k).value || 0;
+  const f = {capital: v("capital"), invested: v("invested"), open: v("open"), risk: v("risk"), maxpos: v("maxpos") || 100, maxtr: v("maxtr") || 1, cost: v("cost"),
+    src: $("src").value, uni: v("uni") || 100, minp: v("minp"), maxp: v("maxp"), mintov: v("mintov"), near52: v("near52"), months: v("months") || 12, mkt: $("mkt").value, mktn: v("mktn") || 50};
+  const extra = [...new Set($("extra").value.toUpperCase().split(/[\s,;]+/).map(s => s.trim()).filter(s => /^[A-Z0-9&\-]{1,20}$/.test(s)))];
+  const setups = S.setups.filter(s => s.on && s.conds.length);
+  if (!(f.capital > 0)) { setProg(0, "Enter your total capital."); return; }
+  if (!setups.length) { setProg(0, "Turn on at least one setup with a condition."); return; }
+  if (f.src === "list" && !extra.length) { setProg(0, "Add symbols to your list, or pick another source."); return; }
+
+  stopFlag = false; $("go").disabled = true; $("stop").hidden = false;
+  setProg(0.02, "Connecting to NSE data…");
+  await mcpReady;
+  if (!mcp) { $("go").disabled = false; $("stop").hidden = true; setProg(0, "Connectors aren't available in this view. Open the page on claude.ai with the NSE connectors added."); return; }
+
+  try {
+    setProg(0.04, "Checking Nifty 50 trend…");
+    let nifty = null;
+    try {
+      const parts = [];
+      for (let k = 0; k < Math.ceil(f.months / 12) + 1; k++) {
+        const e = k ? localDate(new Date(new Date().getFullYear(), new Date().getMonth() - 12 * k + 1, 0)) : "today";
+        parts.push(await call(S1, "get_index_history", {indexName: "Nifty 50", months: 12, endDate: e}, k ? 7 * 864e5 : 30 * 60e3));
+      }
+      const seen = new Set(), rows = parts.flatMap(p => (p && p.data) || []).filter(x => !seen.has(x.date) && seen.add(x.date)).sort((a, b) => a.date < b.date ? -1 : 1);
+      const cl = rows.map(x => +x.close), e = emaOf(cl, f.mktn);
+      nifty = {close: new Map(rows.map((x, i) => [x.date, cl[i]])), weak: new Map(rows.map((x, i) => [x.date, !isNaN(e[i]) && cl[i] < e[i]]))};
+      nifty.last = rows.length ? nifty.weak.get(rows[rows.length - 1].date) : false;
+    } catch (e) { if (FATAL.has(e && e.code)) throw e; }
+    const weakNow = nifty ? nifty.last : false;
+    const riskRs = f.capital * f.risk / 100 * (weakNow && f.mkt === "halve" ? 0.5 : 1);
+    $("k-mkt").textContent = nifty ? (weakNow ? "Weak" : "Up") : "n/a";
+    $("k-risk").textContent = weakNow && f.mkt === "block" ? "No trades" : inr(riskRs);
+
+    setProg(0.07, f.src === "all" ? "Loading today's NSE equity list…" : "Building stock list…");
+    const live = new Map();
+    const syms = await universe(f, extra, live);
+    if (!syms.length) throw {message: "No stocks passed your filters. Loosen the price or turnover limits."};
+
+    const ends = chunkEnds(f.months), fails = [];
+    setProg(0.1, `Loading history for ${syms.length} stocks (${syms.length * ends.length} data calls)…`);
+    const raw = await pool(syms, 8, async s => {
+      try { return {s, bars: await history(s, ends)}; }
+      catch (e) { if (FATAL.has(e && e.code)) throw e; fails.push(s); return null; }
+    }, (dn_, t) => setProg(0.1 + 0.75 * dn_ / t, `Loading history ${dn_} of ${t} stocks…`));
+
+    setProg(0.87, "Running setups and backtest…");
+    await new Promise(r => setTimeout(r, 20));
+    const stocks = [];
+    raw.forEach(x => { if (x && x.bars.length >= 40) { const d = prep(x.s, x.bars); if (d.c.length >= 40) { d.sig = signalsFor(d, setups); stocks.push(d); } } });
+    const every = [];
+    stocks.forEach(d => { d.bt = everySignal(d, setups); every.push(...d.bt); });
+
+    // today's plan
+    const sigs = [];
+    stocks.forEach(d => { const i = d.c.length - 1, p = d.sig.get(i); if (p) sigs.push({...p, sym: d.sym, date: d.dt[i], rank: val(d, S.rank, i), bt: stat(d.bt)}); });
+    sigs.sort((a, b) => (isNaN(b.rank) ? -Infinity : b.rank) - (isNaN(a.rank) ? -Infinity : a.rank));
+    let cash = f.capital - f.invested, slots = weakNow && f.mkt === "block" ? 0 : Math.max(0, f.maxtr - f.open);
+    const picks = [], rest = [];
+    for (const s of sigs) {
+      const q = Math.floor(Math.min(riskRs / (s.entry - s.stop), f.capital * f.maxpos / 100 / s.entry, cash / s.entry));
+      if (slots > 0 && q >= 1) { picks.push({...s, qty: q}); cash -= q * s.entry; slots--; } else rest.push(s);
+    }
+    setProg(0.9, "Getting live prices…");
+    await pool(picks, 4, async p => {
+      if (live.has(p.sym)) { p.ltp = live.get(p.sym); return; }
+      try { const q = await call(S2, "cm_get_stock_quote", {symbol: p.sym}, 60e3); p.ltp = q && q.stock ? +q.stock.lastTradedPrice : null; } catch (e) { p.ltp = null; }
+    });
+
+    $("k-picks").textContent = picks.length;
+    $("k-cap").textContent = inr(picks.reduce((t, p) => t + p.qty * p.entry, 0));
+    $("cards").innerHTML = picks.map(card).join("");
+    $("res-note").textContent = picks.length
+      ? `${sigs.length} of ${stocks.length} stocks met a setup on ${picks[0].date}. ${weakNow && f.mkt === "halve" ? "Nifty 50 is below its average, so risk per trade is halved. " : ""}Ranked by ${rankLbl()}. Place buy-above trades as stop-limit orders, then add the stop-loss and target once filled.`
+      : weakNow && f.mkt === "block" ? "Nifty 50 is below its average and your market filter blocks new trades."
+      : sigs.length ? `${sigs.length} stocks met a setup, but you have no free slots or cash left.` : `None of the ${stocks.length} stocks scanned met your setups on the latest day. No trade is a valid answer.`;
+    $("res-note").className = picks.length ? "meta" : "msg";
+    $("extra-t").querySelector("tbody").innerHTML = rest.length
+      ? rest.map(s => `<tr><td>${esc(s.sym)}</td><td>${esc(s.setup)}</td><td>${px(s.entry)}</td><td>${px(s.stop)}</td><td>${px(s.target)}</td><td>${isNaN(s.rank) ? "–" : s.rank.toFixed(2)}</td></tr>`).join("")
+      : `<tr><td colspan="6" class="empty">None.</td></tr>`;
+
+    // portfolio backtest
+    const bt = portfolio(stocks, f, nifty), T = bt.trades;
+    lastTrades = T; lastCurve = bt.curve; drawCurve();
+    const c = bt.curve, ret = (bt.final / f.capital - 1) * 100;
+    let peak = -Infinity, mdd = 0; c.forEach(x => { peak = Math.max(peak, x.eq); mdd = Math.min(mdd, x.eq / peak - 1); });
+    const days = c.length > 1 ? (new Date(c[c.length - 1].t) - new Date(c[0].t)) / 864e5 : 0;
+    const cagr = days > 30 ? ((bt.final / f.capital) ** (365 / days) - 1) * 100 : NaN;
+    const n0 = c.find(x => x.n)?.n, n1 = [...c].reverse().find(x => x.n)?.n;
+    const nret = n0 && n1 ? (n1 / n0 - 1) * 100 : NaN;
+    const gp = T.filter(t => t.pnl > 0).reduce((a, t) => a + t.pnl, 0), gl = -T.filter(t => t.pnl < 0).reduce((a, t) => a + t.pnl, 0);
+    const st = stat(T);
+    $("k-bt").textContent = c.length ? pct(ret) : "–";
+    $("bt-kp").innerHTML = [
+      [inr(bt.final), "Ending capital"], [pct(ret), "Total return"], [isNaN(nret) ? "–" : pct(nret), "Nifty 50, same period"],
+      [isNaN(cagr) ? "–" : pct(cagr), "Per year"], [(mdd * 100).toFixed(1) + "%", "Worst drawdown"], [String(T.length), "Trades"],
+      [T.length ? (st.w * 100).toFixed(0) + "%" : "–", "Win rate"], [T.length ? (st.avg >= 0 ? "+" : "") + st.avg.toFixed(2) + "R" : "–", "Avg per trade"],
+      [gl ? (gp / gl).toFixed(2) : gp ? "∞" : "–", "Profit factor"]
+    ].map(([b, s]) => `<div><b>${esc(b)}</b><span>${s}</span></div>`).join("");
+    $("bt-h").textContent = c.length ? `Portfolio backtest: ${pct(ret)} vs Nifty ${isNaN(nret) ? "n/a" : pct(nret)}` : "Portfolio backtest";
+    $("bt-note").textContent = `${stocks.length} stocks, ${c.length ? `${c[0].t} to ${c[c.length - 1].t}` : "no signals"}. Starts with ${inr(f.capital)}, ${f.risk}% risk per trade, ${f.maxtr} slots, ${f.cost}% costs per round trip. Orders fill only if the next day trades through the entry; when a day hits both stop and target, the stop is assumed. ${bt.open ? `${bt.open} trades still open at the end, valued at the last close. ` : ""}${stocks.some(d => d.cut) ? "Some stocks had history cut at a split or bonus. " : ""}Only today's survivors are scanned, which flatters results a little.`;
+    $("bt-t").querySelector("tbody").innerHTML = setups.map(s => {
+      const a = T.filter(t => t.setup === s.name), b = every.filter(t => t.setup === s.name), sa = stat(a), sb = stat(b), pl = a.reduce((x, t) => x + t.pnl, 0);
+      return `<tr><td>${esc(s.name)}</td><td>${sa.n}</td><td>${sa.n ? (sa.w * 100).toFixed(0) + "%" : "–"}</td><td class="${sa.avg > 0 ? "ok" : sa.n ? "bad" : ""}">${sa.n ? sa.avg.toFixed(2) : "–"}</td><td>${sa.n ? esc(inr(pl)) : "–"}</td><td>${sb.n}</td><td>${sb.n ? (sb.w * 100).toFixed(0) + "%" : "–"}</td><td class="${sb.avg > 0 ? "ok" : sb.n ? "bad" : ""}">${sb.n ? sb.avg.toFixed(2) : "–"}</td></tr>`;
+    }).join("");
+    const recent = T.slice(-200).reverse();
+    $("log").querySelector("tbody").innerHTML = recent.length ? recent.map(t => `<tr><td>${esc(t.sym)}</td><td>${esc(t.setup)}</td><td>${esc(t.in)}</td><td>${esc(t.out)}</td><td>${t.days}</td><td>${t.q}</td><td>${px(t.buy)}</td><td>${px(t.sell)}</td><td>${esc(t.why)}</td><td class="${t.pnl > 0 ? "ok" : "bad"}">${esc(inr(t.pnl))}</td><td>${t.r.toFixed(2)}</td></tr>`).join("") : `<tr><td colspan="11" class="empty">No trades.</td></tr>`;
+    $("log-msg").textContent = T.length > 200 ? `Showing the latest 200 of ${T.length}.` : "";
+
+    const lastDate = stocks.length ? stocks.map(d => d.dt[d.dt.length - 1]).sort().pop() : "latest";
+    setProg(1, `${stopFlag ? "Stopped early, results use what loaded. " : "Done. "}${stocks.length} stocks, data up to ${lastDate}${fails.length ? ` · ${fails.length} failed to load` : ""}.`);
+  } catch (e) {
+    setProg(0, e && e.code ? errText(e) : (e && e.message) || "Something went wrong.");
+  } finally {
+    $("go").disabled = false; $("stop").hidden = true;
+  }
+}
+$("f").addEventListener("submit", run);
+$("stop").addEventListener("click", () => { stopFlag = true; setProg(null, "Stopping after the current batch…"); });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+# NSE swing trade planner
+
+Every weekday at 8 pm IST a GitHub Action:
+
+1. downloads that day's official NSE bhavcopy and Nifty 50 close,
+2. scans the most traded stocks with the setups in `config.json`,
+3. sizes each trade to your capital (buy-above price, stop-loss, target, quantity),
+4. backtests the same rules as a portfolio against Nifty 50,
+5. publishes the planner website on GitHub Pages, and
+6. emails you the picks.
+
+For education and research only. This is not investment advice.
+
+## Folders
+
+| Path | What it is |
+|---|---|
+| `config.json` | Your money settings, stock filters, setups and ranking for the daily scan |
+| `scanner/` | The daily job (Python, standard library only): `nse.py` downloads, `engine.py` scans and backtests, `run.py` ties it together and sends the email |
+| `site/` | The website. `engine.js` is the same engine as `scanner/engine.py`; keep them in step |
+| `.github/workflows/daily.yml` | The schedule |
+| `artifact/` | The claude.ai version that reads your NSE connectors |
+
+## One-time setup
+
+1. **Create a repository.** Sign in at github.com, choose **New repository**, name it (for example `nse-planner`), make it **Public** (free GitHub Pages needs a public repository), and don't add a README.
+2. **Push this folder.** In Terminal, from this folder:
+   ```bash
+   git remote add origin https://github.com/YOUR-USERNAME/nse-planner.git
+   git push -u origin main
+   ```
+3. **Turn on Pages.** In the repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+4. **Create a Gmail app password.** Your Google account needs 2-Step Verification. Then go to myaccount.google.com/apppasswords, create one named "NSE planner", and copy the 16 characters.
+5. **Add secrets.** In the repository: **Settings → Secrets and variables → Actions → New repository secret**:
+   - `GMAIL_USER`: the Gmail address that sends the email
+   - `GMAIL_APP_PASSWORD`: the app password from step 4
+   - `MAIL_TO`: where to send the picks (separate several addresses with commas)
+   - `CAPITAL` (optional): your real capital, so it isn't visible in the public `config.json`
+6. **Run it once.** **Actions → Daily NSE scan → Run workflow**, and tick "Send the email even if NSE has no new data today". The first run downloads about two years of data and takes 10–20 minutes. Later runs take a couple of minutes.
+
+Your site is then at `https://YOUR-USERNAME.github.io/nse-planner/`.
+
+## Changing the rules
+
+On the website, edit setups under **Your rules**, scan to check them, then open **Use these rules for the daily email**, copy the config and paste it over `config.json` on GitHub (pencil icon → paste → Commit). The next run uses it.
+
+## Running it on your Mac
+
+```bash
+python3 scanner/run.py
+```
+
+This writes the website to `out/` and an `email-preview.html`. It emails only if `GMAIL_USER`, `GMAIL_APP_PASSWORD` and `MAIL_TO` are set. If Python reports `CERTIFICATE_VERIFY_FAILED`, run it as `SSL_CERT_FILE=/etc/ssl/cert.pem python3 scanner/run.py`.
+
+To view the site locally: `python3 -m http.server 8765 --directory out`, then open http://127.0.0.1:8765.
+
+## If NSE blocks GitHub
+
+NSE sometimes refuses downloads from cloud servers. If the Action fails at "Updating NSE data" with 403 errors, run `scanner/run.py` from your Mac on a schedule instead and push `out/` to Pages, or ask Claude to set that up.

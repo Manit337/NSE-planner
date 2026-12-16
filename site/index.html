@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NSE swing trade planner</title>
+<meta name="description" content="A rule-based swing trade screener and backtester for NSE stocks, updated every trading day: buy-above price, stop-loss, target and quantity sized to your capital.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e8f3ec);--mut:light-dark(#5a5f6a,#9db3a6);--line:light-dark(#e3e7e5,#1d3328);--g:#00a862;--gd:light-dark(#007a47,#3fd08f);--mist:light-dark(#eafaf2,#0d2419);--red:light-dark(#c0362c,#ff7a6e);--amb:light-dark(#9a6200,#f0b545)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 10px}
+h2{font-size:26px;line-height:1.15;margin:0 0 6px}
+h4{font-size:16px;margin:14px 0 6px}
+p{margin:0 0 10px;max-width:70ch}
+a{color:var(--gd)}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding:28px 0 18px}
+header p,.meta{color:var(--mut)}
+.meta{font-size:14px}
+nav.scroll{display:flex;gap:18px;overflow-x:auto;padding:4px 0 0;font-size:15px}
+nav a{flex:none;text-decoration:none;font-weight:500}
+.band{background:var(--g);color:#fff}
+.band .w{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px;padding-block:20px}
+.band b{display:block;font:600 30px/1.1 "Space Grotesk",sans-serif}
+.band span{font-size:14px;opacity:.92}
+section{padding:26px 0;border-bottom:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:12px}
+label{font-size:14px;color:var(--mut);display:grid;gap:4px}
+input,select,textarea{font:16px Inter,sans-serif;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}
+textarea{min-height:90px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+.wide{grid-column:1/-1}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:8px;border:0;background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:var(--mist);color:var(--gd)}
+button.x{background:none;color:var(--mut);padding:0 10px;font-size:20px}
+button:disabled{opacity:.5;cursor:wait}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.row select{width:auto}
+.setup{border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}
+.setup.off{opacity:.6}
+.sh{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sh .nm{flex:1 1 200px;font:600 18px "Space Grotesk",sans-serif}
+.chk{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:15px}
+.chk input{width:22px;min-height:22px}
+.cond{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
+.cond select{width:auto;min-height:40px;padding:6px 8px}
+.cond input{width:76px;min-height:40px;padding:6px 8px}
+.cond small{color:var(--mut);font-size:13px}
+.opd{display:flex;gap:4px;align-items:center;flex-wrap:wrap;background:var(--mist);border-radius:8px;padding:4px 6px}
+.lv3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:10px}
+.lv3 > div{display:grid;gap:6px;align-content:start}
+.lv3 .pair{display:flex;gap:6px}
+.lv3 .pair > *{flex:1}
+.acts{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:20px 0 0}
+.status{color:var(--mut);font-size:14px}
+.bar{height:6px;background:var(--mist);border-radius:3px;overflow:hidden;flex:1 1 200px;max-width:320px}
+.bar i{display:block;height:100%;width:0;background:var(--g);transition:width .2s}
+.view{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--mist);border-radius:10px;padding:10px 14px;margin-top:12px;font-size:15px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:16px;margin-top:16px}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:10px}
+.card h3{margin:0;font-size:22px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.tag{font:500 13px Inter,sans-serif;padding:2px 10px;border-radius:20px;background:var(--mist);color:var(--gd);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%}
+.lv{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center}
+.lv div{background:var(--mist);border-radius:8px;padding:8px 4px}
+.lv small{display:block;font-size:13px;color:var(--mut)}
+.lv b{font:600 18px "Space Grotesk",sans-serif}
+.lv .s b{color:var(--red)}.lv .t b{color:var(--gd)}
+.qty{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding-top:10px}
+.qty b{font:600 28px "Space Grotesk",sans-serif}
+.how{font-size:14px;font-weight:500}
+.ok{color:var(--gd)}.bad{color:var(--red)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:12px}
+th,td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:500}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:14px}
+.kp div{border-top:3px solid var(--g);padding-top:8px}
+.kp b{display:block;font:600 24px "Space Grotesk",sans-serif}
+.kp span{font-size:13px;color:var(--mut)}
+#curve{width:100%;height:280px;display:block;margin-top:16px}
+.lg{display:flex;gap:18px;font-size:14px;color:var(--mut);margin-top:6px}
+.lg i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:14px}
+.steps div{border-top:4px solid var(--g);padding-top:10px}
+.steps h3{margin:0 0 4px;font-size:18px}
+.steps p{font-size:15px;color:var(--mut)}
+.msg{background:var(--mist);border-radius:10px;padding:14px 16px;margin-top:14px}
+.empty{color:var(--mut)}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+footer{padding:24px 0 40px;font-size:14px;color:var(--mut)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2;padding-block:10px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header class="w">
+  <h1>Swing trade planner</h1>
+  <p>Every trading day after the close, this site scans NSE stocks with a fixed set of rules and lists a buy-above price, stop-loss, target and quantity for your capital. You can also build your own rules and backtest them here.</p>
+  <nav class="scroll"><a href="#plan">Trade plan</a><a href="#bt">Backtest</a><a href="#rules">Your rules</a><a href="#how">How it works</a></nav>
+</header>
+<div class="band"><div class="w">
+  <div><b id="k-asof">–</b><span>Data as of</span></div>
+  <div><b id="k-picks">–</b><span>Trades planned</span></div>
+  <div><b id="k-cap">–</b><span>Capital to deploy</span></div>
+  <div><b id="k-mkt">–</b><span>Nifty 50 trend</span></div>
+  <div><b id="k-bt">–</b><span>Backtest return</span></div>
+</div></div>
+
+<main class="w">
+<section>
+  <h2>Your money</h2>
+  <p class="meta">Quantities are worked out from these numbers in your browser. Nothing you type here leaves this page.</p>
+  <div class="grid" id="money">
+    <label>Total capital (₹)<input id="capital" type="number" min="1000" step="1000" value="500000" inputmode="numeric"></label>
+    <label>Already invested (₹)<input id="invested" type="number" min="0" step="1000" value="0" inputmode="numeric"></label>
+    <label>Open trades now<input id="open" type="number" min="0" step="1" value="0"></label>
+    <label>Risk per trade (% of capital)<input id="risk" type="number" min="0.1" max="5" step="0.1" value="1"></label>
+    <label>Max in one stock (% of capital)<input id="maxpos" type="number" min="1" max="100" step="1" value="20"></label>
+    <label>Max open trades<input id="maxtr" type="number" min="1" max="30" step="1" value="5"></label>
+    <label>Costs per round trip (%)<input id="cost" type="number" min="0" max="2" step="0.05" value="0.25"></label>
+  </div>
+</section>
+
+<section id="plan">
+  <h2>Trade plan</h2>
+  <div class="view"><span id="view-label">Loading today's scan…</span><button type="button" class="ghost" id="to-daily" hidden>Show the daily scan</button></div>
+  <p class="meta" id="res-note"></p>
+  <div class="cards" id="cards"></div>
+  <h4>Other stocks that qualified</h4>
+  <p class="meta">Passed a setup but got no slot or cash after the higher-ranked picks were filled.</p>
+  <div class="scroll"><table id="extra-t"><thead><tr><th>Stock</th><th>Setup</th><th>Buy above</th><th>Stop</th><th>Target</th><th>Rank value</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section id="bt">
+  <h2 id="bt-h">Portfolio backtest</h2>
+  <p class="meta" id="bt-note">Replays every signal day by day with capital, risk, slot limit and costs.</p>
+  <div class="kp" id="bt-kp"></div>
+  <svg id="curve" role="img" aria-label="Equity curve against Nifty 50"></svg>
+  <div class="lg"><span><i style="background:var(--g)"></i>These rules</span><span><i style="background:var(--mut)"></i>Nifty 50</span></div>
+  <h4>By setup</h4>
+  <div class="scroll"><table id="bt-t"><thead><tr><th>Setup</th><th>Portfolio trades</th><th>Win rate</th><th>Avg R</th><th>Every signal (no limits)</th><th>Win rate</th><th>Avg R</th></tr></thead><tbody></tbody></table></div>
+  <h4>Trade log</h4>
+  <div class="row"><button type="button" class="ghost" id="copy-log">Copy trades (CSV)</button><span class="meta" id="log-msg"></span></div>
+  <div class="scroll"><table id="log"><thead><tr><th>Stock</th><th>Setup</th><th>Bought</th><th>Sold</th><th>Days</th><th>Buy</th><th>Sell</th><th>Exit</th><th>R</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<form id="rules" novalidate>
+<section>
+  <h2>Your rules</h2>
+  <p>Change the stocks, setups and filters, then scan. This uses the same data and engine as the daily scan, in your browser. The first scan downloads a few MB of price history.</p>
+  <h4>Stocks to scan</h4>
+  <div class="grid">
+    <label>Source<select id="src"><option value="all">All stocks on this site (filtered)</option><option value="list">Only my list</option></select></label>
+    <label>Max stocks to scan<input id="uni" type="number" min="10" max="800" step="10" value="150"></label>
+    <label>Min price (₹)<input id="minp" type="number" min="0" step="10" value="50"></label>
+    <label>Max price (₹, 0 = none)<input id="maxp" type="number" min="0" step="100" value="0"></label>
+    <label>Min avg turnover, 20 days (₹ crore)<input id="mintov" type="number" min="0" step="1" value="5"></label>
+    <label>Within % of 52-week high (0 = any)<input id="near52" type="number" min="0" max="100" step="5" value="0"></label>
+    <label>History to use<select id="months"><option value="6">6 months</option><option value="12" selected>12 months</option><option value="18">18 months</option><option value="24">24 months</option></select></label>
+    <label class="wide">My list: always scan these (comma or new line separated)<textarea id="extra" placeholder="e.g. TCS, HDFCBANK, TATAMOTORS" autocomplete="off"></textarea></label>
+  </div>
+
+  <h4>Setups</h4>
+  <p class="meta">A stock qualifies for a setup when all of its conditions are true on the latest day. Setups are checked top to bottom and the first match wins. Saved in this browser.</p>
+  <div id="setups"></div>
+  <div class="row"><select id="tpl" aria-label="Setup template"></select><button type="button" class="ghost" id="add-setup">Add setup</button></div>
+
+  <h4>Market filter</h4>
+  <div class="grid">
+    <label>When Nifty 50 is below its average<select id="mkt"><option value="halve">Halve risk per trade</option><option value="block">Take no new trades</option><option value="off">Ignore the market</option></select></label>
+    <label>Average length (days)<input id="mktn" type="number" min="5" max="200" step="5" value="50"></label>
+  </div>
+  <h4>Rank picks by (higher first)</h4>
+  <div class="row" id="rank"></div>
+
+  <div class="acts"><button id="go" type="submit">Scan with my rules</button><button id="stop" type="button" class="ghost" hidden>Stop</button><div class="bar"><i id="pb"></i></div><span id="status" class="status" role="status"></span></div>
+
+  <details style="margin-top:18px"><summary>Use these rules for the daily email</summary>
+    <p class="meta">Copy the config below, then on GitHub open <b>config.json</b> in your repository, press the pencil to edit, replace everything with this text and commit. The next daily run uses it. Your repository is public, so the capital in it is visible: set a <b>CAPITAL</b> secret instead and it overrides this value.</p>
+    <textarea id="cfg" aria-label="Config for the daily scan" style="min-height:160px"></textarea>
+    <div class="row"><button type="button" class="ghost" id="copy-cfg">Copy config</button><span class="meta" id="cfg-msg"></span></div>
+  </details>
+  <details><summary>Copy or paste setups</summary>
+    <p class="meta">Copy your setups as text to keep or share them, or paste setups copied from here or from the claude.ai planner.</p>
+    <textarea id="io" aria-label="Setups as text"></textarea>
+    <div class="row"><button type="button" class="ghost" id="copy-setups">Copy setups</button><button type="button" class="ghost" id="load-setups">Load pasted setups</button><button type="button" class="ghost" id="reset-setups">Reset to the daily rules</button><span class="meta" id="io-msg"></span></div>
+  </details>
+</section>
+</form>
+
+<section id="how">
+  <h2>How it works</h2>
+  <div class="steps">
+    <div><h3>1. Daily data</h3><p>After each trading day, NSE's official bhavcopy file is downloaded. The site keeps the most traded stocks still trading, with up to two years of daily prices.</p></div>
+    <div><h3>2. Pick the stocks</h3><p>Stocks are filtered by price, 20-day average turnover and distance from the 52-week high, then the highest-turnover names are scanned.</p></div>
+    <div><h3>3. Test the setups</h3><p>Each setup is a list of conditions that must all be true: price against averages, RSI, MACD, volume against its average, breakouts above past highs, returns over a period.</p></div>
+    <div><h3>4. Set the levels</h3><p>Entry above the signal-day high (or at next open), a stop by ATR, recent low or percent, and a target by reward:risk, percent or ATR.</p></div>
+    <div><h3>5. Size and rank</h3><p>Quantity = rupees at risk ÷ (entry − stop), capped by the max per stock and the cash left. Picks fill slots in rank order.</p></div>
+    <div><h3>6. Backtest and email</h3><p>The same rules run day by day as one portfolio with costs and are compared with Nifty 50. The picks are emailed each evening.</p></div>
+  </div>
+</section>
+</main>
+<footer class="w">
+  <p>For education and research only, not investment advice. These are mechanical rule outputs, not recommendations from a SEBI-registered adviser. Prices are unadjusted NSE bhavcopy data: history before a one-day drop of more than 30% (usually a split or bonus) is cut off. Backtests cannot account for slippage, liquidity or circuit limits, and only today's listed stocks are included. Past results do not predict future ones. Always place the stop-loss order with your broker as soon as you are filled.</p>
+</footer>
+
+<script src="engine.js"></script>
+<script>
+{
+const E = window.Engine, IND = E.IND;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inr = n => (n < 0 ? "−₹" : "₹") + Math.round(Math.abs(n)).toLocaleString("en-IN");
+const px = n => n.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const pct = (n, d = 1) => n == null || isNaN(n) ? "–" : (n >= 0 ? "+" : "") + n.toFixed(d) + "%";
+const clone = o => JSON.parse(JSON.stringify(o));
+const fmtDate = s => s ? new Date(s + "T12:00:00").toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"}) : "–";
+
+/* ---------- templates ---------- */
+const O = (k, n, extra) => Object.assign({k, n: n ?? IND[k].n ?? "", ago: 0, m: 1}, extra || {});
+const N = v => ({k: "num", v});
+const C = (l, op, r) => ({l, op, r});
+const base = (name, conds, more) => Object.assign({name, on: true, conds,
+  entry: {type: "high", buf: 0.1}, stop: {type: "low", n: 5, k: 2, p: 5, lo: 1, hi: 2}, target: {type: "r", v: 2}, hold: 20, exits: []}, more || {});
+const UPTREND = () => [C(O("close"), "gt", O("ema", 20)), C(O("ema", 20), "gt", O("ema", 50)), C(O("ema", 50), "gt", O("ema", 50, {ago: 10}))];
+const TPL = {
+  breakout: () => base("Breakout", [...UPTREND(), C(O("close"), "gt", O("hh", 20)), C(O("volume"), "ge", O("avgvol", 20, {m: 1.5})), C(O("rsi"), "ge", N(55)), C(O("rsi"), "le", N(78))]),
+  pullback: () => base("Pullback to 20 EMA", [...UPTREND(), C(O("low"), "le", O("ema", 20, {m: 1.01})), C(O("close"), "gt", O("open")), C(O("rsi"), "ge", N(40)), C(O("rsi"), "le", N(60))]),
+  high52: () => base("Near 52-week high", [C(O("close"), "ge", O("hh", 250, {m: 0.97})), C(O("ret"), "ge", N(20)), C(O("close"), "gt", O("ema", 50)), C(O("tov"), "ge", N(5))], {stop: {type: "atr", n: 5, k: 2, p: 5, lo: 0, hi: 0}, target: {type: "r", v: 3}, hold: 40, exits: [C(O("close"), "lt", O("ema", 20))]}),
+  rsi: () => base("RSI bounce in uptrend", [C(O("close"), "gt", O("sma", 200)), C(O("rsi"), "xa", N(35))], {entry: {type: "open", buf: 0}, stop: {type: "atr", n: 5, k: 1.5, p: 5, lo: 0, hi: 0}, target: {type: "r", v: 2}, hold: 15}),
+  macd: () => base("MACD cross above zero", [C(O("macd"), "xa", O("macds")), C(O("macd"), "gt", N(0)), C(O("close"), "gt", O("ema", 50))], {exits: [C(O("macd"), "xb", O("macds"))]}),
+  golden: () => base("Golden cross", [C(O("ema", 50), "xa", O("ema", 200))], {entry: {type: "open", buf: 0}, stop: {type: "pct", n: 5, k: 2, p: 8, lo: 0, hi: 0}, target: {type: "pct", v: 20}, hold: 60, exits: [C(O("ema", 50), "xb", O("ema", 200))]}),
+  volume: () => base("Volume surge up day", [C(O("volume"), "ge", O("avgvol", 20, {m: 3})), C(O("ret", 1), "ge", N(3)), C(O("close"), "gt", O("ema", 20))]),
+  bb: () => base("Bollinger breakout", [C(O("close"), "xa", O("bbu")), C(O("close"), "gt", O("sma", 50))], {exits: [C(O("close"), "lt", O("sma", 20))]}),
+  blank: () => base("My setup", [C(O("close"), "gt", O("ema", 20))])
+};
+const TPL_NAMES = {breakout: "Breakout on volume", pullback: "Pullback to 20 EMA", high52: "Near 52-week high", rsi: "RSI bounce in uptrend", macd: "MACD cross", golden: "Golden cross 50/200", volume: "Volume surge", bb: "Bollinger breakout", blank: "Blank setup"};
+$("tpl").innerHTML = Object.entries(TPL_NAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+
+/* ---------- state ---------- */
+const MONEY = ["capital","invested","open","risk","maxpos","maxtr","cost"];
+const RULES = ["src","uni","minp","maxp","mintov","near52","months","extra","mkt","mktn"];
+const KEY = "nse-site-v1";
+let S = {setups: [TPL.breakout(), TPL.pullback()], rank: O("ret", 63)};
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
+if (saved) { [...MONEY, ...RULES].forEach(k => { if (saved.f && saved.f[k] != null) $(k).value = saved.f[k]; }); if (Array.isArray(saved.setups)) S.setups = saved.setups; if (saved.rank) S.rank = saved.rank; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({f: Object.fromEntries([...MONEY, ...RULES].map(k => [k, $(k).value])), setups: S.setups, rank: S.rank})); } catch (e) {} };
+const num = k => +$(k).value || 0;
+const money = () => ({capital: num("capital"), invested: num("invested"), open: num("open"), risk: num("risk"), maxpos: num("maxpos") || 100, maxtr: num("maxtr") || 1, cost: num("cost")});
+
+function applyConfig(cfg, withRules) {
+  if (!cfg) return;
+  if (withRules) {
+    const s = cfg.scan || {}, m = cfg.market || {};
+    [["uni", s.uni], ["minp", s.minp], ["maxp", s.maxp], ["mintov", s.mintov], ["near52", s.near52], ["months", s.months], ["mkt", m.mode], ["mktn", m.n]].forEach(([k, v]) => { if (v != null) $(k).value = v; });
+    if (Array.isArray(s.extra)) $("extra").value = s.extra.join(", ");
+    $("src").value = "all";
+    if (Array.isArray(cfg.setups) && cfg.setups.length) S.setups = clone(cfg.setups);
+    if (cfg.rank) S.rank = clone(cfg.rank);
+  }
+}
+
+/* ---------- setup editor ---------- */
+const OPS = E.OPS;
+const sel = (p, opts, v) => `<select data-p="${p}">${Object.entries(opts).map(([k, l]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+const inp = (p, v, step = "any", lbl = "") => `<input type="number" step="${step}" data-p="${p}" value="${esc(v ?? "")}"${lbl ? ` aria-label="${lbl}"` : ""}>`;
+const INDL = Object.fromEntries(Object.entries(IND).map(([k, v]) => [k, v.l]));
+function opd(p, o, right) {
+  let h = sel(p + ".k", right ? INDL : Object.fromEntries(Object.entries(INDL).filter(([k]) => k !== "num")), o.k);
+  if (o.k === "num") return `<span class="opd">${h}${inp(p + ".v", o.v, "any", "Value")}</span>`;
+  if (IND[o.k] && IND[o.k].n) h += inp(p + ".n", o.n, "1", "Length") + `<small>days</small>`;
+  if (right) h += `<small>×</small>` + inp(p + ".m", o.m, "any", "Multiplier");
+  h += inp(p + ".ago", o.ago, "1", "Days ago") + `<small>days ago</small>`;
+  return `<span class="opd">${h}</span>`;
+}
+const condRow = (p, c, li) => `<div class="cond">${opd(p + ".l", c.l, false)}${sel(p + ".op", OPS, c.op)}${opd(p + ".r", c.r, true)}<button type="button" class="x" data-a="delc" data-list="${li}" aria-label="Remove condition">×</button></div>`;
+function setupHTML(s, i) {
+  const P = `${i}.`;
+  return `<div class="setup${s.on ? "" : " off"}" data-i="${i}">
+  <div class="sh"><input class="nm" data-p="${P}name" value="${esc(s.name)}" aria-label="Setup name">
+    <label class="chk"><input type="checkbox" data-p="${P}on"${s.on ? " checked" : ""}>On</label>
+    <button type="button" class="ghost" data-a="up" aria-label="Move up">↑</button>
+    <button type="button" class="ghost" data-a="dup">Duplicate</button>
+    <button type="button" class="ghost" data-a="del">Delete</button></div>
+  <h4>Buy when all of these are true</h4>
+  ${s.conds.map((c, j) => condRow(`${P}conds.${j}`, c, `conds.${j}`)).join("")}
+  <div class="row"><button type="button" class="ghost" data-a="addc" data-list="conds">+ Condition</button></div>
+  <div class="lv3">
+    <div><h4>Entry</h4>${sel(P + "entry.type", {high: "Buy above signal-day high", open: "Buy at next day's open"}, s.entry.type)}
+      ${s.entry.type === "high" ? `<label>Buffer above high (× ATR)${inp(P + "entry.buf", s.entry.buf)}</label>` : ""}</div>
+    <div><h4>Stop-loss</h4>${sel(P + "stop.type", {low: "Below recent low", atr: "ATR multiple", pct: "Percent below entry"}, s.stop.type)}
+      ${s.stop.type === "low" ? `<label>Lowest low of last (days)${inp(P + "stop.n", s.stop.n, "1")}</label>` : s.stop.type === "atr" ? `<label>ATR multiple${inp(P + "stop.k", s.stop.k)}</label>` : `<label>Percent${inp(P + "stop.p", s.stop.p)}</label>`}
+      <div class="pair"><label>Min (× ATR, 0 = none)${inp(P + "stop.lo", s.stop.lo)}</label><label>Max (× ATR, 0 = none)${inp(P + "stop.hi", s.stop.hi)}</label></div></div>
+    <div><h4>Target and exit</h4>${sel(P + "target.type", {r: "Reward : risk multiple", pct: "Percent above entry", atr: "ATR multiple"}, s.target.type)}
+      <label>${s.target.type === "r" ? "R multiple" : s.target.type === "pct" ? "Percent" : "ATR multiple"}${inp(P + "target.v", s.target.v)}</label>
+      <label>Max days to hold${inp(P + "hold", s.hold, "1")}</label></div>
+  </div>
+  <h4>Sell early if any of these is true (at the close)</h4>
+  ${s.exits.length ? s.exits.map((c, j) => condRow(`${P}exits.${j}`, c, `exits.${j}`)).join("") : `<p class="meta">None: only stop, target or time limit.</p>`}
+  <div class="row"><button type="button" class="ghost" data-a="addc" data-list="exits">+ Exit condition</button></div>
+</div>`;
+}
+function renderSetups() {
+  $("setups").innerHTML = S.setups.length ? S.setups.map(setupHTML).join("") : `<p class="msg">No setups. Add one from a template below.</p>`;
+  $("rank").innerHTML = opd("r.rank", S.rank, false);
+  $("cfg").value = configText();
+}
+function setPath(path, raw, el) {
+  const parts = path.split(".");
+  let o = parts[0] === "r" ? S : S.setups; const ks = parts[0] === "r" ? parts.slice(1) : parts;
+  for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]];
+  const k = ks[ks.length - 1];
+  o[k] = el.type === "checkbox" ? el.checked : el.type === "number" ? (raw === "" ? "" : +raw) : raw;
+  if (k === "k" && el.tagName === "SELECT") { if (raw === "num") o.v = o.v ?? 50; else { o.n = IND[raw].n ?? ""; o.m = o.m ?? 1; o.ago = o.ago ?? 0; } }
+}
+function onEdit(e) {
+  const el = e.target, p = el.dataset && el.dataset.p;
+  if (!p) return;
+  setPath(p, el.value, el); save();
+  if (el.tagName === "SELECT" || el.type === "checkbox") renderSetups(); else $("cfg").value = configText();
+}
+["setups", "rank"].forEach(id => { $(id).addEventListener("change", onEdit); $(id).addEventListener("input", e => { if (e.target.tagName === "INPUT" && e.target.type !== "checkbox") onEdit(e); }); });
+$("setups").addEventListener("click", e => {
+  const b = e.target.closest("button[data-a]"); if (!b) return;
+  const i = +b.closest(".setup").dataset.i, s = S.setups[i], a = b.dataset.a;
+  if (a === "del") S.setups.splice(i, 1);
+  else if (a === "dup") S.setups.splice(i + 1, 0, Object.assign(clone(s), {name: s.name + " copy"}));
+  else if (a === "up" && i > 0) [S.setups[i-1], S.setups[i]] = [S.setups[i], S.setups[i-1]];
+  else if (a === "addc") s[b.dataset.list].push(C(O("close"), "gt", O("ema", 20)));
+  else if (a === "delc") { const [li, j] = b.dataset.list.split("."); s[li].splice(+j, 1); }
+  save(); renderSetups();
+});
+$("add-setup").addEventListener("click", () => { S.setups.push(TPL[$("tpl").value]()); save(); renderSetups(); });
+
+const extraList = () => [...new Set($("extra").value.toUpperCase().split(/[\s,;]+/).map(s => s.trim()).filter(s => /^[A-Z0-9&\-]{1,20}$/.test(s)))];
+function configText() {
+  const m = money();
+  return JSON.stringify({
+    money: {capital: m.capital, invested: m.invested, open: m.open, risk: m.risk, maxpos: m.maxpos, maxtr: m.maxtr, cost: m.cost},
+    scan: {uni: num("uni") || 150, minp: num("minp"), maxp: num("maxp"), mintov: num("mintov"), near52: num("near52"), months: num("months") || 12, extra: extraList()},
+    market: {mode: $("mkt").value, n: num("mktn") || 50},
+    site: (LATEST && LATEST.config && LATEST.config.site) || {stocks: 400, months: 24},
+    rank: S.rank, setups: S.setups
+  }, null, 2);
+}
+async function copyText(t, msgEl, ok) { try { await navigator.clipboard.writeText(t); msgEl.textContent = ok; } catch (e) { msgEl.textContent = "Copy was blocked: select the text and copy it."; } }
+$("copy-cfg").addEventListener("click", () => { $("cfg").value = configText(); copyText($("cfg").value, $("cfg-msg"), "Copied. Paste it into config.json on GitHub."); });
+$("copy-setups").addEventListener("click", () => { const t = JSON.stringify({setups: S.setups, rank: S.rank}); $("io").value = t; copyText(t, $("io-msg"), "Copied."); });
+$("load-setups").addEventListener("click", () => {
+  try {
+    const j = JSON.parse($("io").value);
+    const ok = x => x && typeof x.name === "string" && Array.isArray(x.conds) && x.entry && x.stop && x.target && Array.isArray(x.exits);
+    if (!Array.isArray(j.setups) || !j.setups.every(ok)) throw 0;
+    S.setups = j.setups; if (j.rank && j.rank.k in IND) S.rank = j.rank;
+    save(); renderSetups(); $("io-msg").textContent = `Loaded ${j.setups.length} setups.`;
+  } catch (e) { $("io-msg").textContent = "That text isn't a set of setups copied from the planner."; }
+});
+$("reset-setups").addEventListener("click", () => { applyConfig(LATEST && LATEST.config, true); save(); renderSetups(); $("io-msg").textContent = "Reset to the rules used by the daily scan."; });
+RULES.forEach(k => $(k).addEventListener("change", () => { save(); $("cfg").value = configText(); }));
+
+/* ---------- rendering ---------- */
+let VIEW = null, LATEST = null;
+function card(p, asof) {
+  const risk = p.entry - p.stop;
+  const how = p.type === "open" ? `Buy at the next open, then set the stop and target from your fill price.` : `Next session: buy stop-limit above ₹${px(p.entry)}.`;
+  return `<article class="card">
+    <h3>${esc(p.sym)} <span class="tag">${esc(p.setup)}</span></h3>
+    <div class="lv"><div><small>${p.type === "open" ? "Buy near" : "Buy above"}</small><b>${px(p.entry)}</b></div><div class="s"><small>Stop-loss</small><b>${px(p.stop)}</b></div><div class="t"><small>Target</small><b>${px(p.target)}</b></div></div>
+    <div class="qty"><span class="meta">Quantity</span><b>${p.qty.toLocaleString("en-IN")} sh</b></div>
+    <div class="meta">Needs ${inr(p.qty * p.entry)} · Risk ${inr(p.qty * risk)} (${(risk / p.entry * 100).toFixed(1)}% stop) · Reward ${inr(p.qty * (p.target - p.entry))}</div>
+    <div class="meta">Closed at ₹${px(p.close)} on ${esc(fmtDate(p.date || asof))} · past signals ${p.bt && p.bt.n ? `${p.bt.n}, ${(p.bt.w * 100).toFixed(0)}% won, avg ${p.bt.avg >= 0 ? "+" : ""}${p.bt.avg.toFixed(2)}R` : "none"}</div>
+    <div class="how">${esc(how)}</div>
+  </article>`;
+}
+function renderPlan() {
+  const V = VIEW; if (!V) return;
+  const f = money(), A = E.allocate(V.sigs, Object.assign({mkt: V.mkt}, f), V.weak);
+  $("k-asof").textContent = fmtDate(V.asof);
+  $("k-picks").textContent = A.picks.length;
+  $("k-cap").textContent = inr(A.picks.reduce((t, p) => t + p.qty * p.entry, 0));
+  $("k-mkt").textContent = V.weak == null ? "n/a" : V.weak ? "Weak" : "Up";
+  $("view-label").textContent = V.label;
+  $("to-daily").hidden = V.daily || !LATEST;
+  $("cards").innerHTML = A.picks.map(p => card(p, V.asof)).join("");
+  $("res-note").textContent = A.picks.length
+    ? `${V.sigs.length} of ${V.scanned} stocks met a setup. ${V.weak && V.mkt === "halve" ? "Nifty 50 is below its average, so risk per trade is halved to " + inr(A.riskRs) + ". " : `Risk per trade ${inr(A.riskRs)}. `}Ranked by ${V.rankLabel}. Once filled, set the stop-loss and target with your broker straight away.`
+    : V.weak && V.mkt === "block" ? "Nifty 50 is below its average and the market filter blocks new trades."
+    : V.sigs.length ? `${V.sigs.length} stocks met a setup, but there are no free slots or cash left with your numbers above.` : `None of the ${V.scanned} stocks scanned met the setups on the latest day. No trade is a valid answer.`;
+  $("extra-t").querySelector("tbody").innerHTML = A.rest.length
+    ? A.rest.map(s => `<tr><td>${esc(s.sym)}</td><td>${esc(s.setup)}</td><td>${px(s.entry)}</td><td>${px(s.stop)}</td><td>${px(s.target)}</td><td>${s.rank == null || isNaN(s.rank) ? "–" : s.rank.toFixed(2)}</td></tr>`).join("")
+    : `<tr><td colspan="6" class="empty">None.</td></tr>`;
+}
+function renderBacktest() {
+  const V = VIEW, b = V.bt, T = V.trades;
+  $("k-bt").textContent = b && b.trades ? pct(b.ret) : "–";
+  $("bt-h").textContent = b && b.trades ? `Portfolio backtest: ${pct(b.ret)} vs Nifty ${pct(b.nret)}` : "Portfolio backtest";
+  $("bt-note").textContent = b && b.from ? `${V.scanned} stocks, ${fmtDate(b.from)} to ${fmtDate(b.to)}, ${V.btWho}. Orders fill only if the next day trades through the entry; when a day hits both stop and target, the stop is assumed.${b.open ? ` ${b.open} trades still open at the end, valued at the last close.` : ""}` : "No signals in this period.";
+  $("bt-kp").innerHTML = [
+    [pct(b.ret), "Total return"], [pct(b.nret), "Nifty 50, same period"], [pct(b.cagr), "Per year"], [b.mdd == null ? "–" : b.mdd.toFixed(1) + "%", "Worst drawdown"],
+    [String(b.trades), "Trades"], [b.trades ? (b.win * 100).toFixed(0) + "%" : "–", "Win rate"], [b.trades ? (b.avg >= 0 ? "+" : "") + b.avg.toFixed(2) + "R" : "–", "Avg per trade"],
+    [b.pf == null ? (b.trades ? "∞" : "–") : b.pf.toFixed(2), "Profit factor"]
+  ].map(([x, s]) => `<div><b>${esc(x)}</b><span>${s}</span></div>`).join("");
+  $("bt-t").querySelector("tbody").innerHTML = (b.setups || []).map(s => `<tr><td>${esc(s.name)}</td><td>${s.n}</td><td>${s.n ? (s.w * 100).toFixed(0) + "%" : "–"}</td><td class="${s.avg > 0 ? "ok" : s.n ? "bad" : ""}">${s.n ? s.avg.toFixed(2) : "–"}</td><td>${s.every.n}</td><td>${s.every.n ? (s.every.w * 100).toFixed(0) + "%" : "–"}</td><td class="${s.every.avg > 0 ? "ok" : s.every.n ? "bad" : ""}">${s.every.n ? s.every.avg.toFixed(2) : "–"}</td></tr>`).join("");
+  $("log").querySelector("tbody").innerHTML = T.length ? T.slice(0, 200).map(t => `<tr><td>${esc(t.sym)}</td><td>${esc(t.setup)}</td><td>${esc(t.in)}</td><td>${esc(t.out)}</td><td>${t.days}</td><td>${px(t.buy)}</td><td>${px(t.sell)}</td><td>${esc(t.why)}</td><td class="${t.r > 0 ? "ok" : "bad"}">${t.r.toFixed(2)}</td></tr>`).join("") : `<tr><td colspan="9" class="empty">No trades.</td></tr>`;
+  $("log-msg").textContent = T.length > 200 ? `Showing the latest 200 of ${T.length}.` : "";
+  drawCurve();
+}
+function drawCurve() {
+  const svg = $("curve"), c = VIEW && VIEW.curve;
+  if (!c || c.length < 2) { svg.innerHTML = ""; return; }
+  const W = svg.clientWidth || 600, H = svg.clientHeight || 280, pl = 52, pr = 12, pt = 12, pb = 26;
+  const n0 = (c.find(x => x.n) || {}).n, e0 = c[0].eq;
+  const ev = c.map(x => x.eq / e0 * 100), nv = c.map(x => x.n && n0 ? x.n / n0 * 100 : NaN);
+  const vals = [...ev, ...nv.filter(x => !isNaN(x))];
+  let lo = Math.min(...vals), hi = Math.max(...vals); if (hi === lo) hi = lo + 1;
+  const X = i => pl + (W - pl - pr) * i / (c.length - 1), Y = v => pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo));
+  const line = (arr, col, w) => { let d = "", on = false; arr.forEach((v, i) => { if (isNaN(v)) { on = false; return; } d += (on ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1); on = true; }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`; };
+  let g = "";
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = Y(v); g += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${pl - 8}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--mut)">${esc(pct(v - 100, 0))}</text>`; }
+  g += `<text x="${pl}" y="${H - 6}" font-size="12" fill="var(--mut)">${esc(fmtDate(c[0].t))}</text><text x="${W - pr}" y="${H - 6}" text-anchor="end" font-size="12" fill="var(--mut)">${esc(fmtDate(c[c.length - 1].t))}</text>`;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = g + line(nv, "var(--mut)", 1.5) + line(ev, "var(--g)", 2.5);
+}
+const curveRO = new ResizeObserver(drawCurve); curveRO.observe($("curve"));
+$("copy-log").addEventListener("click", () => {
+  const T = VIEW ? VIEW.trades : [];
+  if (!T.length) { $("log-msg").textContent = "No trades to copy."; return; }
+  const csv = ["Stock,Setup,Bought,Sold,Days,Buy,Sell,Exit,R", ...T.map(t => [t.sym, `"${t.setup.replace(/"/g, '""')}"`, t.in, t.out, t.days, t.buy.toFixed(2), t.sell.toFixed(2), t.why, t.r.toFixed(2)].join(","))].join("\n");
+  copyText(csv, $("log-msg"), `Copied ${T.length} trades.`);
+});
+MONEY.forEach(k => $(k).addEventListener("input", () => { save(); renderPlan(); }));
+
+function showDaily() {
+  const L = LATEST;
+  const sigs = [...L.picks, ...L.rest].sort((a, b) => E.rk(b.rank) === E.rk(a.rank) ? 0 : E.rk(b.rank) > E.rk(a.rank) ? 1 : -1);
+  VIEW = {daily: true, label: `Daily scan for ${fmtDate(L.asof)}, run ${L.generated ? L.generated.slice(11, 16) : ""} IST, using the rules in config.json.`,
+    asof: L.asof, weak: L.weak, mkt: (L.config.market || {}).mode || "halve", sigs, scanned: L.scanned, rankLabel: L.config.rank && IND[L.config.rank.k] ? IND[L.config.rank.k].l + (IND[L.config.rank.k].n ? ` ${L.config.rank.n}` : "") : "",
+    bt: L.backtest, curve: L.curve, trades: L.trades, btWho: "with the daily scan's money settings"};
+  renderPlan(); renderBacktest();
+}
+$("to-daily").addEventListener("click", showDaily);
+
+/* ---------- loading ---------- */
+function setProg(p, t) { if (p != null) $("pb").style.width = Math.round(p * 100) + "%"; if (t != null) $("status").textContent = t; }
+let HIST = null, stopFlag = false;
+async function loadHistory() {
+  if (HIST) return HIST;
+  const r = await fetch("data/history.json", {cache: "no-cache"});
+  if (!r.ok) throw new Error("Price history isn't available yet. The daily job builds it after its first run.");
+  const total = +r.headers.get("Content-Length") || 0, reader = r.body.getReader(), parts = []; let got = 0;
+  for (;;) {
+    const {done, value} = await reader.read(); if (done) break;
+    parts.push(value); got += value.length;
+    setProg(total ? 0.05 + 0.45 * got / total : null, `Downloading price history: ${(got / 1e6).toFixed(1)} MB${total ? ` of ${(total / 1e6).toFixed(1)} MB` : ""}…`);
+  }
+  const h = JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+  h.data = {};
+  for (const [s, rows] of Object.entries(h.stocks)) h.data[s] = rows.map(b => [h.dates[b[0]], b[1], b[2], b[3], b[4], b[5]]);
+  return (HIST = h);
+}
+const tick = () => new Promise(r => setTimeout(r, 0));
+async function runCustom(ev) {
+  ev.preventDefault(); save();
+  const setups = S.setups.filter(s => s.on && s.conds.length), extra = extraList();
+  if (!setups.length) { setProg(0, "Turn on at least one setup with a condition."); return; }
+  if ($("src").value === "list" && !extra.length) { setProg(0, "Add symbols to your list, or pick another source."); return; }
+  $("go").disabled = true; $("stop").hidden = false; stopFlag = false;
+  try {
+    setProg(0.03, "Loading price history…");
+    const H = await loadHistory();
+    const f = Object.assign({mkt: $("mkt").value}, money());
+    const scan = {uni: num("uni") || 150, minp: num("minp"), maxp: num("maxp"), mintov: num("mintov"), near52: num("near52")};
+    const months = Math.min(num("months") || 12, H.months || 24);
+    const missing = extra.filter(s => !(s in H.data));
+    const syms = $("src").value === "list" ? extra.filter(s => s in H.data) : E.pickUniverse(H.data, scan, extra);
+    if (!syms.length) throw new Error(missing.length ? `None of your symbols are in this site's data (${missing.join(", ")}).` : "No stocks passed your filters. Loosen the price or turnover limits.");
+    const cut = E.cutoff(H.asof, months), nifty = E.niftyFrom(H.nifty, num("mktn") || 50);
+    const stocks = [], every = [];
+    for (let k = 0; k < syms.length && !stopFlag; k++) {
+      const bars = H.data[syms[k]].filter(b => b[0] >= cut);
+      if (bars.length >= 40) { const d = E.prep(syms[k], bars); if (d.c.length >= 40) { d.sig = E.signalsFor(d, setups); d.bt = E.everySignal(d, setups); every.push(...d.bt); stocks.push(d); } }
+      if (k % 10 === 0) { setProg(0.5 + 0.4 * k / syms.length, `Testing setups: ${k} of ${syms.length} stocks…`); await tick(); }
+    }
+    setProg(0.92, "Running the portfolio backtest…"); await tick();
+    const sigs = [];
+    stocks.forEach(d => { const i = d.c.length - 1, p = d.sig.get(i); if (p) sigs.push({...p, sym: d.sym, date: d.dt[i], close: d.c[i], rank: E.val(d, S.rank, i), bt: E.stat(d.bt)}); });
+    sigs.sort((a, b) => E.rk(b.rank) === E.rk(a.rank) ? 0 : E.rk(b.rank) > E.rk(a.rank) ? 1 : -1);
+    const bt = E.portfolio(stocks, f, nifty, S.rank), T = bt.trades, c = bt.curve;
+    let peak = -Infinity, mdd = 0; c.forEach(x => { peak = Math.max(peak, x.eq); mdd = Math.min(mdd, x.eq / peak - 1); });
+    const days = c.length > 1 ? (new Date(c[c.length - 1].t) - new Date(c[0].t)) / 864e5 : 0;
+    const n0 = (c.find(x => x.n) || {}).n, n1 = ([...c].reverse().find(x => x.n) || {}).n;
+    const gp = T.filter(t => t.pnl > 0).reduce((a, t) => a + t.pnl, 0), gl = -T.filter(t => t.pnl < 0).reduce((a, t) => a + t.pnl, 0);
+    const st = E.stat(T);
+    const rkl = IND[S.rank.k].l + (IND[S.rank.k].n ? ` ${S.rank.n}` : "");
+    VIEW = {daily: false, label: `Your rules: ${stocks.length} stocks, ${months} months of history.${missing.length ? ` Not in this site's data: ${missing.join(", ")}.` : ""}`,
+      asof: H.asof, weak: nifty.last, mkt: f.mkt, sigs, scanned: stocks.length, rankLabel: rkl,
+      bt: {ret: (bt.final / f.capital - 1) * 100, nret: n0 && n1 ? (n1 / n0 - 1) * 100 : null, cagr: days > 30 ? ((bt.final / f.capital) ** (365 / days) - 1) * 100 : null,
+        mdd: mdd * 100, trades: T.length, win: st.w, avg: st.avg, pf: gl ? gp / gl : null, open: bt.open, from: c.length ? c[0].t : null, to: c.length ? c[c.length - 1].t : null,
+        setups: setups.map(s => Object.assign({name: s.name}, E.stat(T.filter(t => t.setup === s.name)), {every: E.stat(every.filter(t => t.setup === s.name))}))},
+      curve: c, trades: T.slice().reverse(), btWho: `starting with ${inr(f.capital)}, ${f.risk}% risk, ${f.maxtr} slots, ${f.cost}% costs`};
+    renderPlan(); renderBacktest();
+    setProg(1, `${stopFlag ? "Stopped early, results use what was tested. " : "Done. "}${stocks.length} stocks, data up to ${fmtDate(H.asof)}.`);
+    $("plan").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+  } catch (e) {
+    setProg(0, (e && e.message) || "Something went wrong.");
+  } finally { $("go").disabled = false; $("stop").hidden = true; }
+}
+$("rules").addEventListener("submit", runCustom);
+$("stop").addEventListener("click", () => { stopFlag = true; setProg(null, "Stopping…"); });
+
+renderSetups();
+fetch("data/latest.json", {cache: "no-cache"}).then(r => { if (!r.ok) throw 0; return r.json(); }).then(L => {
+  LATEST = L;
+  if (!saved) { applyConfig(L.config, true); const m = L.config.money || {}; MONEY.forEach(k => { if (m[k] != null && k !== "capital") $(k).value = m[k]; }); renderSetups(); }
+  showDaily();
+}).catch(() => { $("view-label").textContent = "Today's scan isn't available yet. It appears after the daily job's first run. You can still scan with your own rules below."; });
+}
+</script>
+</body>
+</html>
