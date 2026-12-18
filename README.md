@@ -1,13 +1,15 @@
 # NSE swing trade planner
 
-Every weekday at 8 pm IST a GitHub Action:
+Every weekday at 8 pm IST, with a backup run at 11 pm, a GitHub Action:
 
 1. downloads that day's official NSE bhavcopy and Nifty 50 close,
 2. scans the most traded stocks with the setups in `config.json`,
 3. sizes each trade to your capital (buy-above price, stop-loss, target, quantity),
 4. backtests the same rules as a portfolio against Nifty 50,
 5. publishes the planner website on GitHub Pages, and
-6. emails you the picks.
+6. emails you the picks, once per trading day (GitHub sometimes starts runs hours late, so the email can arrive after midnight).
+
+If a run goes red, open it: the summary page shows the reason in plain words (for example "Email not sent: Gmail refused the login").
 
 For education and research only. This is not investment advice.
 
@@ -36,7 +38,7 @@ For education and research only. This is not investment advice.
    - `GMAIL_APP_PASSWORD`: the app password from step 4
    - `MAIL_TO`: where to send the picks (separate several addresses with commas)
    - `CAPITAL` (optional): your real capital, so it isn't visible in the public `config.json`
-6. **Run it once.** **Actions → Daily NSE scan → Run workflow**, and tick "Send the email even if NSE has no new data today". The first run downloads about two years of data and takes 10–20 minutes. Later runs take a couple of minutes.
+6. **Run it once.** **Actions → Daily NSE scan → Run workflow**, and tick "Send the email even if today's picks were already emailed". The first run downloads about two years of data and takes 10–20 minutes. Later runs take a couple of minutes.
 
 Your site is then at `https://YOUR-USERNAME.github.io/nse-planner/`.
 

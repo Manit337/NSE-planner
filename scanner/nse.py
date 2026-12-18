@@ -80,12 +80,26 @@ def fetch_day(d, today):
 
 
 def update(start, today, log=print):
-    """Cache every weekday from start to today. Returns the sorted list of trading days."""
-    days, d, n = [], start, 0
+    """Cache every weekday from start to today. Returns the sorted list of trading days.
+
+    A day NSE refuses or times out on is skipped (and retried on the next run) instead of
+    stopping the whole scan. After 5 failures in a row NSE is treated as unreachable.
+    """
+    days, d, n, bad, failed = [], start, 0, 0, []
     while d <= today:
         if d.weekday() < 5:
             had = os.path.exists(_path("bhav", d, "csv.gz"))
-            if fetch_day(d, today):
+            try:
+                ok = fetch_day(d, today)
+                bad = 0
+            except Exception as e:  # network error, 403, bad zip...
+                ok, bad = False, bad + 1
+                failed.append(d)
+                log(f"  could not download {d}: {e}")
+                if bad >= 5:
+                    raise RuntimeError(f"NSE refused 5 days in a row (last error: {e}). "
+                                       "NSE may be blocking this server.") from e
+            if ok:
                 days.append(d)
                 if not had:
                     n += 1
@@ -93,6 +107,8 @@ def update(start, today, log=print):
                         log(f"  downloaded {n} new days (at {d})")
         d += timedelta(days=1)
     log(f"  {n} new days downloaded, {len(days)} trading days cached")
+    if failed:
+        log(f"::warning title=Some NSE days missing::Could not download {', '.join(map(str, failed))}. They will be retried on the next run.")
     return days
 
 

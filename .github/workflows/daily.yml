@@ -2,11 +2,13 @@ name: Daily NSE scan
 
 on:
   schedule:
-    - cron: "30 14 * * 1-5"   # 8:00 pm IST, Monday to Friday (GitHub may start it a little late)
+    - cron: "30 14 * * 1-5"   # 8:00 pm IST, Monday to Friday
+    - cron: "30 17 * * 1-5"   # 11:00 pm IST backup: GitHub can start runs hours late or skip them.
+                              # Each trading day is emailed only once, so two runs never mean two emails.
   workflow_dispatch:
     inputs:
       force_email:
-        description: "Send the email even if NSE has no new data today"
+        description: "Send the email even if today's picks were already emailed"
         type: boolean
         default: false
 
@@ -64,3 +66,10 @@ jobs:
 
       - id: deploy
         uses: actions/deploy-pages@v4
+
+      # The website is already live by now; mark the run red if the email could not be sent.
+      - name: Check the email was sent
+        if: hashFiles('mail-failed.txt') != ''
+        run: |
+          cat mail-failed.txt
+          exit 1

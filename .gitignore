@@ -1,5 +1,6 @@
 cache/
 out/
 email-preview.html
+mail-failed.txt
 __pycache__/
 .DS_Store

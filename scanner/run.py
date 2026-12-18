@@ -4,7 +4,7 @@ Run locally:   python3 scanner/run.py            (writes out/, emails only if ma
 Environment:   GMAIL_USER, GMAIL_APP_PASSWORD, MAIL_TO   send the email through Gmail
                SITE_URL      link to the website in the email
                CAPITAL       overrides money.capital in config.json (keep your capital private)
-               FORCE_EMAIL=1 send even when NSE has no new data today
+               FORCE_EMAIL=1 send even if this trading day was already emailed
 """
 import html
 import json
@@ -65,7 +65,8 @@ def main():
     print(f"Updating NSE data ({months} months + warm-up)…")
     days = nse.update(months_back(today, months + 1), today)
     if not days:
-        sys.exit("No NSE data could be downloaded.")
+        print("::error title=No NSE data::No NSE data could be downloaded.")
+        sys.exit(1)
     raw, nifty_raw = nse.load(days)
     asof = days[-1]
     asof_s = asof.isoformat()
@@ -195,14 +196,40 @@ def main():
     body = email_html(mail, f, os.environ.get("SITE_URL", ""))
     with open(os.path.join(ROOT, "email-preview.html"), "w", encoding="utf-8") as fh:
         fh.write(body)
-    new_data = asof == today
-    if os.environ.get("GMAIL_USER") and os.environ.get("GMAIL_APP_PASSWORD") and os.environ.get("MAIL_TO"):
-        if new_data or os.environ.get("FORCE_EMAIL") == "1":
-            send(body, mail)
-        else:
-            print(f"No new NSE data for {today} (market holiday?), so no email.")
+    # Email each trading day once. GitHub often starts scheduled runs hours late (even after
+    # midnight), so compare with the last day emailed rather than with today's date.
+    state_p = os.path.join(nse.CACHE, "state.json")
+    try:
+        state = json.load(open(state_p))
+    except (OSError, ValueError):
+        state = {}
+    fail_p = os.path.join(ROOT, "mail-failed.txt")
+    if os.path.exists(fail_p):
+        os.remove(fail_p)
+    missing = [k for k in ("GMAIL_USER", "GMAIL_APP_PASSWORD", "MAIL_TO") if not os.environ.get(k, "").strip()]
+    if missing:
+        print(f"::warning title=Email not set up::Missing secret(s): {', '.join(missing)}. The website was still updated.")
+    elif asof_s <= state.get("emailed", "") and os.environ.get("FORCE_EMAIL") != "1":
+        print(f"Picks for {asof_s} were already emailed; no new NSE data since (holiday, or not published yet).")
     else:
-        print("Mail settings not set: email saved to email-preview.html only.")
+        try:
+            send(body, mail)
+            state["emailed"] = asof_s
+            os.makedirs(nse.CACHE, exist_ok=True)
+            with open(state_p, "w") as fh:
+                json.dump(state, fh)
+        except smtplib.SMTPAuthenticationError:
+            mail_failed(fail_p, "Gmail refused the login. Check that GMAIL_USER is your full Gmail address and "
+                        "GMAIL_APP_PASSWORD is a 16-letter app password (no spaces), not your normal password.")
+        except Exception as e:
+            mail_failed(fail_p, f"Could not send the email: {type(e).__name__}: {e}")
+
+
+def mail_failed(path, msg):
+    """Show the problem on the run's summary page, and let the workflow fail after the website is deployed."""
+    print(f"::error title=Email not sent::{msg}")
+    with open(path, "w") as fh:
+        fh.write(msg + "\n")
 
 
 def fmt(x):
