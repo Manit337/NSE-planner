@@ -13,6 +13,7 @@ import os
 import shutil
 import smtplib
 import sys
+import time
 from datetime import date, datetime, timedelta, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -206,7 +207,7 @@ def main():
     fail_p = os.path.join(ROOT, "mail-failed.txt")
     if os.path.exists(fail_p):
         os.remove(fail_p)
-    missing = [k for k in ("GMAIL_USER", "GMAIL_APP_PASSWORD", "MAIL_TO") if not os.environ.get(k, "").strip()]
+    missing = [k for k, v in zip(("GMAIL_USER", "GMAIL_APP_PASSWORD", "MAIL_TO"), mail_settings()) if not v]
     if missing:
         print(f"::warning title=Email not set up::Missing secret(s): {', '.join(missing)}. The website was still updated.")
     elif asof_s <= state.get("emailed", "") and os.environ.get("FORCE_EMAIL") != "1":
@@ -222,14 +223,16 @@ def main():
             mail_failed(fail_p, "Gmail refused the login. Check that GMAIL_USER is your full Gmail address and "
                         "GMAIL_APP_PASSWORD is a 16-letter app password (no spaces), not your normal password.")
         except Exception as e:
-            mail_failed(fail_p, f"Could not send the email: {type(e).__name__}: {e}")
+            mail_failed(fail_p, f"Could not send the email. {type(e).__name__}: {e}")
 
 
 def mail_failed(path, msg):
     """Show the problem on the run's summary page, and let the workflow fail after the website is deployed."""
     print(f"::error title=Email not sent::{msg}")
-    with open(path, "w") as fh:
-        fh.write(msg + "\n")
+    import textwrap
+    with open(path, "w") as fh:  # short lines, so the whole message fits on a phone screen
+        for part in msg.split(" | "):
+            fh.write("\n".join(textwrap.wrap(part, 38)) + "\n")
 
 
 def fmt(x):
@@ -272,19 +275,61 @@ def email_html(L, f, site_url):
 </div></body></html>"""
 
 
+def mail_settings():
+    """Read the Gmail secrets, forgiving stray spaces, line breaks and quotes from copy-pasting."""
+    def tidy(k):
+        return os.environ.get(k, "").replace("\u00a0", " ").strip().strip("'\"").strip()
+    user = tidy("GMAIL_USER")
+    pw = "".join(tidy("GMAIL_APP_PASSWORD").split())  # Google shows it as "abcd efgh ijkl mnop"
+    to = [x.strip() for x in tidy("MAIL_TO").replace(";", ",").replace("\n", ",").split(",") if x.strip()]
+    return user, pw, to
+
+
 def send(body, L):
-    user, pw, to = os.environ["GMAIL_USER"], os.environ["GMAIL_APP_PASSWORD"], os.environ["MAIL_TO"]
+    user, pw, to = mail_settings()
+    if "@" not in user:
+        raise ValueError("GMAIL_USER must be your full Gmail address, like name@gmail.com")
+    if len(pw) != 16 or not pw.isascii():
+        print(f"::warning title=App password looks wrong::GMAIL_APP_PASSWORD has {len(pw)} letters "
+              "after removing spaces; a Gmail app password has 16.")
     m = MIMEMultipart("alternative")
     d = datetime.fromisoformat(L["asof"]).strftime("%d %b %Y")
     m["Subject"] = f"NSE picks {d}: " + (", ".join(p["sym"] for p in L["picks"]) if L["picks"] else "no trades today")
-    m["From"], m["To"] = user, to
+    m["From"], m["To"] = user, ", ".join(to)
     text = "\n".join(f"{p['sym']} ({p['setup']}): buy above {p['entry']:.2f}, stop {p['stop']:.2f}, target {p['target']:.2f}, qty {p['qty']}" for p in L["picks"]) or "No trades today."
     m.attach(MIMEText(text, "plain", "utf-8"))
     m.attach(MIMEText(body, "html", "utf-8"))
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
-        s.login(user, pw)
-        s.sendmail(user, [x.strip() for x in to.split(",")], m.as_string())
-    print(f"Email sent to {len(to.split(','))} address(es).")
+    msg = m.as_string()
+
+    # Try Gmail's two ports (465 SSL, then 587 STARTTLS), twice each. Auth errors are not retried.
+    errors = []
+    for attempt in range(2):
+        for port in (465, 587):
+            stage = "connect"
+            try:
+                if port == 465:
+                    s = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30)
+                else:
+                    s = smtplib.SMTP("smtp.gmail.com", 587, timeout=30)
+                with s:
+                    s.ehlo()
+                    if port == 587:
+                        stage = "starttls"
+                        s.starttls()
+                        s.ehlo()
+                    stage = "login"
+                    s.login(user, pw)
+                    stage = "send"
+                    s.sendmail(user, to, msg)
+                print(f"Email sent to {len(to)} address(es) (port {port}).")
+                return
+            except smtplib.SMTPAuthenticationError:
+                raise
+            except Exception as e:
+                errors.append(f"port {port}, {stage}: {type(e).__name__}: {e}")
+                print(f"  email attempt failed ({errors[-1]})")
+        time.sleep(10)
+    raise RuntimeError("Gmail closed the connection every time. " + " | ".join(errors))
 
 
 if __name__ == "__main__":
