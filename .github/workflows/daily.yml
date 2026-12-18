@@ -69,7 +69,7 @@ jobs:
 
       # The website is already live by now; mark the run red if the email could not be sent.
       - name: Check the email was sent
-        if: hashFiles('mail-failed.txt') != ''
+        if: always() && hashFiles('mail-failed.txt') != ''
         run: |
           cat mail-failed.txt
           exit 1
