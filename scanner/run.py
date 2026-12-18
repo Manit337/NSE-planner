@@ -220,8 +220,9 @@ def main():
             with open(state_p, "w") as fh:
                 json.dump(state, fh)
         except smtplib.SMTPAuthenticationError:
-            mail_failed(fail_p, "Gmail refused the login. Check that GMAIL_USER is your full Gmail address and "
-                        "GMAIL_APP_PASSWORD is a 16-letter app password (no spaces), not your normal password.")
+            mail_failed(fail_p, "Gmail says: Username and Password not accepted. GMAIL_USER must be the full "
+                        "Gmail address the app password was made in, and GMAIL_APP_PASSWORD a 16-letter app "
+                        "password from myaccount.google.com/apppasswords, not your normal password.")
         except Exception as e:
             mail_failed(fail_p, f"Could not send the email. {type(e).__name__}: {e}")
 
@@ -318,7 +319,10 @@ def send(body, L):
                         s.starttls()
                         s.ehlo()
                     stage = "login"
-                    s.login(user, pw)
+                    # One method only: smtplib's login() falls back to AUTH LOGIN after a refusal,
+                    # Gmail hangs up on that, and the real "password not accepted" error is lost.
+                    s.user, s.password = user, pw
+                    s.auth("PLAIN", s.auth_plain)
                     stage = "send"
                     s.sendmail(user, to, msg)
                 print(f"Email sent to {len(to)} address(es) (port {port}).")
