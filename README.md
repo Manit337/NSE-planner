@@ -1,13 +1,13 @@
 # NSE swing trade planner
 
-Every weekday at 8 pm IST, with a backup run at 11 pm, a GitHub Action:
+Every weekday morning at 7 am IST, with a backup run at 8 am, a GitHub Action:
 
-1. downloads that day's official NSE bhavcopy and Nifty 50 close,
+1. downloads the latest official NSE bhavcopy and Nifty 50 close,
 2. scans the most traded stocks with the setups in `config.json`,
 3. sizes each trade to your capital (buy-above price, stop-loss, target, quantity),
 4. backtests the same rules as a portfolio against Nifty 50,
 5. publishes the planner website on GitHub Pages, and
-6. emails you the picks, once per trading day (GitHub sometimes starts runs hours late, so the email can arrive after midnight).
+6. emails you the picks, once per trading day (GitHub sometimes starts runs late, so the email can come a little after 8 am).
 
 If a run goes red, open it: the summary page shows the reason in plain words (for example "Email not sent: Gmail refused the login").
 
