@@ -2,7 +2,7 @@ name: Daily NSE scan
 
 on:
   schedule:
-    - cron: "30 14 * * 1-5"   # 8:00 pm IST, Monday to Friday
+    - cron: "0 8 * * 1-5"   # 8:00 pm IST, Monday to Friday
     - cron: "30 17 * * 1-5"   # 11:00 pm IST backup: GitHub can start runs hours late or skip them.
                               # Each trading day is emailed only once, so two runs never mean two emails.
   workflow_dispatch:
