@@ -1,41 +1,379 @@
 {
-  "money": {"capital": 500000, "invested": 0, "open": 0, "risk": 1, "maxpos": 20, "maxtr": 5, "cost": 0.25},
-  "scan": {"uni": 150, "minp": 50, "maxp": 0, "mintov": 5, "near52": 0, "months": 12, "extra": []},
-  "market": {"mode": "halve", "n": 50},
-  "site": {"stocks": 400, "months": 24},
-  "rank": {"k": "ret", "n": 63, "ago": 0, "m": 1},
+  "money": {
+    "capital": 25000,
+    "invested": 5975,
+    "open": 3,
+    "risk": 0.1,
+    "maxpos": 20,
+    "maxtr": 5,
+    "cost": 0.25
+  },
+  "scan": {
+    "uni": 800,
+    "minp": 50,
+    "maxp": 0,
+    "mintov": 5,
+    "near52": 0,
+    "months": 24,
+    "extra": []
+  },
+  "market": {
+    "mode": "halve",
+    "n": 50
+  },
+  "site": {
+    "stocks": 400,
+    "months": 24
+  },
+  "rank": {
+    "k": "ret",
+    "n": 63,
+    "ago": 0,
+    "m": 1
+  },
   "setups": [
     {
-      "name": "Breakout", "on": true,
+      "name": "Breakout",
+      "on": true,
       "conds": [
-        {"l": {"k": "close", "n": "", "ago": 0, "m": 1}, "op": "gt", "r": {"k": "ema", "n": 20, "ago": 0, "m": 1}},
-        {"l": {"k": "ema", "n": 20, "ago": 0, "m": 1}, "op": "gt", "r": {"k": "ema", "n": 50, "ago": 0, "m": 1}},
-        {"l": {"k": "ema", "n": 50, "ago": 0, "m": 1}, "op": "gt", "r": {"k": "ema", "n": 50, "ago": 10, "m": 1}},
-        {"l": {"k": "close", "n": "", "ago": 0, "m": 1}, "op": "gt", "r": {"k": "hh", "n": 20, "ago": 0, "m": 1}},
-        {"l": {"k": "volume", "n": "", "ago": 0, "m": 1}, "op": "ge", "r": {"k": "avgvol", "n": 20, "ago": 0, "m": 1.5}},
-        {"l": {"k": "rsi", "n": 14, "ago": 0, "m": 1}, "op": "ge", "r": {"k": "num", "v": 55}},
-        {"l": {"k": "rsi", "n": 14, "ago": 0, "m": 1}, "op": "le", "r": {"k": "num", "v": 78}}
+        {
+          "l": {
+            "k": "close",
+            "n": "",
+            "ago": 0,
+            "m": 1
+          },
+          "op": "gt",
+          "r": {
+            "k": "ema",
+            "n": 20,
+            "ago": 0,
+            "m": 1
+          }
+        },
+        {
+          "l": {
+            "k": "ema",
+            "n": 10,
+            "ago": 0,
+            "m": 1
+          },
+          "op": "ge",
+          "r": {
+            "k": "ema",
+            "n": 20,
+            "ago": 0,
+            "m": 1
+          }
+        },
+        {
+          "l": {
+            "k": "ema",
+            "n": 20,
+            "ago": 0,
+            "m": 1
+          },
+          "op": "xa",
+          "r": {
+            "k": "ema",
+            "n": 50,
+            "ago": 10,
+            "m": 1
+          }
+        },
+        {
+          "l": {
+            "k": "close",
+            "n": "",
+            "ago": 0,
+            "m": 1
+          },
+          "op": "gt",
+          "r": {
+            "k": "hh",
+            "n": 20,
+            "ago": 0,
+            "m": 1
+          }
+        },
+        {
+          "l": {
+            "k": "volume",
+            "n": "",
+            "ago": 0,
+            "m": 1
+          },
+          "op": "ge",
+          "r": {
+            "k": "avgvol",
+            "n": 20,
+            "ago": 0,
+            "m": 1.5
+          }
+        },
+        {
+          "l": {
+            "k": "rsi",
+            "n": 14,
+            "ago": 0,
+            "m": 1
+          },
+          "op": "ge",
+          "r": {
+            "k": "num",
+            "v": 55
+          }
+        },
+        {
+          "l": {
+            "k": "rsi",
+            "n": 14,
+            "ago": 0,
+            "m": 1
+          },
+          "op": "le",
+          "r": {
+            "k": "num",
+            "v": 78
+          }
+        }
       ],
-      "entry": {"type": "high", "buf": 0.1},
-      "stop": {"type": "low", "n": 5, "k": 2, "p": 5, "lo": 1, "hi": 2},
-      "target": {"type": "r", "v": 2},
+      "entry": {
+        "type": "high",
+        "buf": 0.1
+      },
+      "stop": {
+        "type": "low",
+        "n": 5,
+        "k": 2,
+        "p": 5,
+        "lo": 1,
+        "hi": 2
+      },
+      "target": {
+        "type": "r",
+        "v": 2.5
+      },
+      "hold": 14,
+      "exits": []
+    },
+    {
+      "name": "Pullback to 20 EMA",
+      "on": true,
+      "conds": [
+        {
+          "l": {
+            "k": "close",
+            "n": "",
+            "ago": 0,
+            "m": 1
+          },
+          "op": "gt",
+          "r": {
+            "k": "ema",
+            "n": 20,
+            "ago": 0,
+            "m": 1
+          }
+        },
+        {
+          "l": {
+            "k": "low",
+            "n": "",
+            "ago": 0,
+            "m": 1
+          },
+          "op": "le",
+          "r": {
+            "k": "ema",
+            "n": 20,
+            "ago": 0,
+            "m": 1.01
+          }
+        },
+        {
+          "l": {
+            "k": "close",
+            "n": "",
+            "ago": 0,
+            "m": 1
+          },
+          "op": "gt",
+          "r": {
+            "k": "open",
+            "n": "",
+            "ago": 0,
+            "m": 1
+          }
+        },
+        {
+          "l": {
+            "k": "rsi",
+            "n": 14,
+            "ago": 0,
+            "m": 1
+          },
+          "op": "ge",
+          "r": {
+            "k": "num",
+            "v": 40
+          }
+        },
+        {
+          "l": {
+            "k": "rsi",
+            "n": 14,
+            "ago": 0,
+            "m": 1
+          },
+          "op": "le",
+          "r": {
+            "k": "num",
+            "v": 60
+          }
+        }
+      ],
+      "entry": {
+        "type": "high",
+        "buf": 0.1
+      },
+      "stop": {
+        "type": "low",
+        "n": 5,
+        "k": 2,
+        "p": 5,
+        "lo": 1,
+        "hi": 2
+      },
+      "target": {
+        "type": "r",
+        "v": 2
+      },
       "hold": 20,
       "exits": []
     },
     {
-      "name": "Pullback to 20 EMA", "on": true,
+      "name": "Breakout",
+      "on": false,
       "conds": [
-        {"l": {"k": "close", "n": "", "ago": 0, "m": 1}, "op": "gt", "r": {"k": "ema", "n": 20, "ago": 0, "m": 1}},
-        {"l": {"k": "ema", "n": 20, "ago": 0, "m": 1}, "op": "gt", "r": {"k": "ema", "n": 50, "ago": 0, "m": 1}},
-        {"l": {"k": "ema", "n": 50, "ago": 0, "m": 1}, "op": "gt", "r": {"k": "ema", "n": 50, "ago": 10, "m": 1}},
-        {"l": {"k": "low", "n": "", "ago": 0, "m": 1}, "op": "le", "r": {"k": "ema", "n": 20, "ago": 0, "m": 1.01}},
-        {"l": {"k": "close", "n": "", "ago": 0, "m": 1}, "op": "gt", "r": {"k": "open", "n": "", "ago": 0, "m": 1}},
-        {"l": {"k": "rsi", "n": 14, "ago": 0, "m": 1}, "op": "ge", "r": {"k": "num", "v": 40}},
-        {"l": {"k": "rsi", "n": 14, "ago": 0, "m": 1}, "op": "le", "r": {"k": "num", "v": 60}}
+        {
+          "l": {
+            "k": "close",
+            "n": "",
+            "ago": 0,
+            "m": 1
+          },
+          "op": "gt",
+          "r": {
+            "k": "ema",
+            "n": 20,
+            "ago": 0,
+            "m": 1
+          }
+        },
+        {
+          "l": {
+            "k": "ema",
+            "n": 20,
+            "ago": 0,
+            "m": 1
+          },
+          "op": "gt",
+          "r": {
+            "k": "ema",
+            "n": 50,
+            "ago": 0,
+            "m": 1
+          }
+        },
+        {
+          "l": {
+            "k": "ema",
+            "n": 50,
+            "ago": 0,
+            "m": 1
+          },
+          "op": "gt",
+          "r": {
+            "k": "ema",
+            "n": 50,
+            "ago": 10,
+            "m": 1
+          }
+        },
+        {
+          "l": {
+            "k": "close",
+            "n": "",
+            "ago": 0,
+            "m": 1
+          },
+          "op": "gt",
+          "r": {
+            "k": "hh",
+            "n": 20,
+            "ago": 0,
+            "m": 1
+          }
+        },
+        {
+          "l": {
+            "k": "volume",
+            "n": "",
+            "ago": 0,
+            "m": 1
+          },
+          "op": "ge",
+          "r": {
+            "k": "avgvol",
+            "n": 20,
+            "ago": 0,
+            "m": 1.5
+          }
+        },
+        {
+          "l": {
+            "k": "rsi",
+            "n": 14,
+            "ago": 0,
+            "m": 1
+          },
+          "op": "ge",
+          "r": {
+            "k": "num",
+            "v": 55
+          }
+        },
+        {
+          "l": {
+            "k": "rsi",
+            "n": 14,
+            "ago": 0,
+            "m": 1
+          },
+          "op": "le",
+          "r": {
+            "k": "num",
+            "v": 78
+          }
+        }
       ],
-      "entry": {"type": "high", "buf": 0.1},
-      "stop": {"type": "low", "n": 5, "k": 2, "p": 5, "lo": 1, "hi": 2},
-      "target": {"type": "r", "v": 2},
+      "entry": {
+        "type": "high",
+        "buf": 0.1
+      },
+      "stop": {
+        "type": "low",
+        "n": 5,
+        "k": 2,
+        "p": 5,
+        "lo": 1,
+        "hi": 2
+      },
+      "target": {
+        "type": "r",
+        "v": 2
+      },
       "hold": 20,
       "exits": []
     }
