@@ -93,6 +93,14 @@ th{color:var(--mut);font-weight:500}
 .empty{color:var(--mut)}
 details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 footer{padding:24px 0 40px;font-size:14px;color:var(--mut)}
+.jform{border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:14px;background:var(--bg)}
+.jform h3{margin:0 0 4px;font-size:18px}
+.alert{border-radius:8px;padding:10px 12px;margin-top:8px;font-size:15px;background:var(--mist)}
+.alert.warn{color:var(--amb)}
+td button{min-height:36px;padding:0 10px;font-size:14px}
+.jb{display:flex;gap:6px;margin-top:6px}
+.pill{font-size:12px;padding:1px 8px;border-radius:20px;background:var(--mist);color:var(--mut);margin-left:6px}
+input[readonly]{background:var(--mist)}
 @media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2;padding-block:10px}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
@@ -101,7 +109,7 @@ footer{padding:24px 0 40px;font-size:14px;color:var(--mut)}
 <header class="w">
   <h1>Swing trade planner</h1>
   <p>Every trading day after the close, this site scans NSE stocks with a fixed set of rules and lists a buy-above price, stop-loss, target and quantity for your capital. You can also build your own rules and backtest them here.</p>
-  <nav class="scroll"><a href="#plan">Trade plan</a><a href="#bt">Backtest</a><a href="#rules">Your rules</a><a href="#how">How it works</a></nav>
+  <nav class="scroll"><a href="#mine">My trades</a><a href="#plan">Trade plan</a><a href="#bt">Backtest</a><a href="#rules">Your rules</a><a href="#how">How it works</a></nav>
 </header>
 <div class="band"><div class="w">
   <div><b id="k-asof">–</b><span>Data as of</span></div>
@@ -114,7 +122,7 @@ footer{padding:24px 0 40px;font-size:14px;color:var(--mut)}
 <main class="w">
 <section>
   <h2>Your money</h2>
-  <p class="meta">Quantities are worked out from these numbers in your browser. Nothing you type here leaves this page.</p>
+  <p class="meta" id="money-note">Quantities are worked out from these numbers in your browser. Nothing you type here leaves this page. Open <a href="#mine">My trades</a> and capital, amount invested and open trades follow your real trades instead.</p>
   <div class="grid" id="money">
     <label>Total capital (₹)<input id="capital" type="number" min="1000" step="1000" value="500000" inputmode="numeric"></label>
     <label>Already invested (₹)<input id="invested" type="number" min="0" step="1000" value="0" inputmode="numeric"></label>
@@ -123,6 +131,38 @@ footer{padding:24px 0 40px;font-size:14px;color:var(--mut)}
     <label>Max in one stock (% of capital)<input id="maxpos" type="number" min="1" max="100" step="1" value="20"></label>
     <label>Max open trades<input id="maxtr" type="number" min="1" max="30" step="1" value="5"></label>
     <label>Costs per round trip (%)<input id="cost" type="number" min="0" max="2" step="0.05" value="0.25"></label>
+  </div>
+</section>
+
+<section id="mine">
+  <h2>My trades</h2>
+  <p class="meta">Log what you buy. Each daily run checks your open trades against NSE prices, marks them sold when the stop-loss or target is hit, and your capital and the quantities above and in the email follow your real results. Trades are saved encrypted in your GitHub repository: without your passphrase they can't be read.</p>
+  <div id="j-lock">
+    <div class="grid">
+      <label>Passphrase<input id="j-pass" type="password" autocomplete="current-password"></label>
+      <label>GitHub token (only needed to save changes)<input id="j-token" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+      <label>Repository<input id="j-repo" autocomplete="off" placeholder="owner/name"></label>
+    </div>
+    <div class="row"><label class="chk"><input type="checkbox" id="j-remember">Remember on this device</label></div>
+    <div class="row"><button type="button" id="j-open">Open my trades</button><span class="meta" id="j-msg" role="status"></span></div>
+    <details><summary>First time: how to set it up</summary>
+      <ol class="meta">
+        <li>Pick a passphrase of at least 4 random words. Anyone can download the encrypted file, so a short one can be guessed.</li>
+        <li>On GitHub: <b>Settings → Secrets and variables → Actions → New repository secret</b>, name <b>JOURNAL_KEY</b>, value your passphrase. The daily email uses it.</li>
+        <li>On GitHub: your picture → <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b>. Repository access: <b>Only select repositories</b> → this one. Permissions → Repository permissions → <b>Contents: Read and write</b>. Copy the token into the box above.</li>
+        <li>Press <b>Open my trades</b>, enter your starting capital, and log the trades you already hold.</li>
+      </ol>
+    </details>
+  </div>
+  <div id="j-main" hidden>
+    <div class="kp" id="j-kp"></div>
+    <div id="j-alerts"></div>
+    <div class="row"><button type="button" class="ghost" id="j-add">+ Add a trade</button><button type="button" class="ghost" id="j-money">Capital and deposits</button><button type="button" class="ghost" id="j-reload">Reload</button><button type="button" class="ghost" id="j-lockbtn">Lock</button><span class="meta" id="j-save" role="status"></span></div>
+    <div id="j-form"></div>
+    <h4>Open trades</h4>
+    <div class="scroll"><table id="j-open-t"><thead><tr><th>Stock</th><th>Profit</th><th>Last</th><th>Qty</th><th>Buy</th><th>Stop</th><th>Target</th><th>Bought</th></tr></thead><tbody></tbody></table></div>
+    <h4>Closed trades</h4>
+    <div class="scroll"><table id="j-closed-t"><thead><tr><th>Stock</th><th>Profit</th><th>How</th><th>Sold</th><th>Qty</th><th>Buy</th><th>Sell</th><th>Bought</th></tr></thead><tbody></tbody></table></div>
   </div>
 </section>
 
@@ -201,7 +241,8 @@ footer{padding:24px 0 40px;font-size:14px;color:var(--mut)}
     <div><h3>3. Test the setups</h3><p>Each setup is a list of conditions that must all be true: price against averages, RSI, MACD, volume against its average, breakouts above past highs, returns over a period.</p></div>
     <div><h3>4. Set the levels</h3><p>Entry above the signal-day high (or at next open), a stop by ATR, recent low or percent, and a target by reward:risk, percent or ATR.</p></div>
     <div><h3>5. Size and rank</h3><p>Quantity = rupees at risk ÷ (entry − stop), capped by the max per stock and the cash left. Picks fill slots in rank order.</p></div>
-    <div><h3>6. Backtest and email</h3><p>The same rules run day by day as one portfolio with costs and are compared with Nifty 50. The picks are emailed each evening.</p></div>
+    <div><h3>6. Backtest and email</h3><p>The same rules run day by day as one portfolio with costs and are compared with Nifty 50. The picks are emailed each morning before the market opens.</p></div>
+    <div><h3>7. Your trades</h3><p>Trades you log are checked each day: a stop-loss or target hit marks them sold, the profit or loss updates your capital, and new quantities are sized from it. Stocks you already hold are left out of new picks.</p></div>
   </div>
 </section>
 </main>
@@ -252,7 +293,9 @@ try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
 if (saved) { [...MONEY, ...RULES].forEach(k => { if (saved.f && saved.f[k] != null) $(k).value = saved.f[k]; }); if (Array.isArray(saved.setups)) S.setups = saved.setups; if (saved.rank) S.rank = saved.rank; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({f: Object.fromEntries([...MONEY, ...RULES].map(k => [k, $(k).value])), setups: S.setups, rank: S.rank})); } catch (e) {} };
 const num = k => +$(k).value || 0;
-const money = () => ({capital: num("capital"), invested: num("invested"), open: num("open"), risk: num("risk"), maxpos: num("maxpos") || 100, maxtr: num("maxtr") || 1, cost: num("cost")});
+let JM = null;  // money from your trade journal, once it's open
+const money = () => Object.assign({capital: num("capital"), invested: num("invested"), open: num("open"), risk: num("risk"), maxpos: num("maxpos") || 100, maxtr: num("maxtr") || 1, cost: num("cost")},
+  JM ? {capital: JM.capital, invested: JM.invested, open: JM.open} : {});
 
 function applyConfig(cfg, withRules) {
   if (!cfg) return;
@@ -341,8 +384,10 @@ $("add-setup").addEventListener("click", () => { S.setups.push(TPL[$("tpl").valu
 const extraList = () => [...new Set($("extra").value.toUpperCase().split(/[\s,;]+/).map(s => s.trim()).filter(s => /^[A-Z0-9&\-]{1,20}$/.test(s)))];
 function configText() {
   const m = money();
+  // With your trades open, capital comes from the private journal: keep placeholders in the public file.
+  const pub = JM ? {capital: 500000, invested: 0, open: 0} : {capital: m.capital, invested: m.invested, open: m.open};
   return JSON.stringify({
-    money: {capital: m.capital, invested: m.invested, open: m.open, risk: m.risk, maxpos: m.maxpos, maxtr: m.maxtr, cost: m.cost},
+    money: Object.assign(pub, {risk: m.risk, maxpos: m.maxpos, maxtr: m.maxtr, cost: m.cost}),
     scan: {uni: num("uni") || 150, minp: num("minp"), maxp: num("maxp"), mintov: num("mintov"), near52: num("near52"), months: num("months") || 12, extra: extraList()},
     market: {mode: $("mkt").value, n: num("mktn") || 50},
     site: (LATEST && LATEST.config && LATEST.config.site) || {stocks: 400, months: 24},
@@ -376,11 +421,12 @@ function card(p, asof) {
     <div class="meta">Needs ${inr(p.qty * p.entry)} · Risk ${inr(p.qty * risk)} (${(risk / p.entry * 100).toFixed(1)}% stop) · Reward ${inr(p.qty * (p.target - p.entry))}</div>
     <div class="meta">Closed at ₹${px(p.close)} on ${esc(fmtDate(p.date || asof))} · past signals ${p.bt && p.bt.n ? `${p.bt.n}, ${(p.bt.w * 100).toFixed(0)}% won, avg ${p.bt.avg >= 0 ? "+" : ""}${p.bt.avg.toFixed(2)}R` : "none"}</div>
     <div class="how">${esc(how)}</div>
+    <div><button type="button" class="ghost" data-buy="${esc(p.sym)}">I bought this</button></div>
   </article>`;
 }
 function renderPlan() {
   const V = VIEW; if (!V) return;
-  const f = money(), A = E.allocate(V.sigs, Object.assign({mkt: V.mkt}, f), V.weak);
+  const f = money(), held = heldSyms(), A = E.allocate(V.sigs.filter(s => !held.has(s.sym)), Object.assign({mkt: V.mkt}, f), V.weak);
   $("k-asof").textContent = fmtDate(V.asof);
   $("k-picks").textContent = A.picks.length;
   $("k-cap").textContent = inr(A.picks.reduce((t, p) => t + p.qty * p.entry, 0));
@@ -391,7 +437,8 @@ function renderPlan() {
   $("res-note").textContent = A.picks.length
     ? `${V.sigs.length} of ${V.scanned} stocks met a setup. ${V.weak && V.mkt === "halve" ? "Nifty 50 is below its average, so risk per trade is halved to " + inr(A.riskRs) + ". " : `Risk per trade ${inr(A.riskRs)}. `}Ranked by ${V.rankLabel}. Once filled, set the stop-loss and target with your broker straight away.`
     : V.weak && V.mkt === "block" ? "Nifty 50 is below its average and the market filter blocks new trades."
-    : V.sigs.length ? `${V.sigs.length} stocks met a setup, but there are no free slots or cash left with your numbers above.` : `None of the ${V.scanned} stocks scanned met the setups on the latest day. No trade is a valid answer.`;
+    : V.sigs.length ? `${V.sigs.length} stocks met a setup, but there are no free slots or cash left with your numbers above${held.size ? " (stocks you already hold are left out)" : ""}.` : `None of the ${V.scanned} stocks scanned met the setups on the latest day. No trade is a valid answer.`;
+  $("cards").querySelectorAll("[data-buy]").forEach(b => b.addEventListener("click", () => buyFromPick(A.picks.find(p => p.sym === b.dataset.buy))));
   $("extra-t").querySelector("tbody").innerHTML = A.rest.length
     ? A.rest.map(s => `<tr><td>${esc(s.sym)}</td><td>${esc(s.setup)}</td><td>${px(s.entry)}</td><td>${px(s.stop)}</td><td>${px(s.target)}</td><td>${s.rank == null || isNaN(s.rank) ? "–" : s.rank.toFixed(2)}</td></tr>`).join("")
     : `<tr><td colspan="6" class="empty">None.</td></tr>`;
@@ -513,6 +560,223 @@ async function runCustom(ev) {
 }
 $("rules").addEventListener("submit", runCustom);
 $("stop").addEventListener("click", () => { stopFlag = true; setProg(null, "Stopping…"); });
+
+/* ---------- my trades (encrypted journal) ---------- */
+const JKEY = "nse-journal-v1";
+let J = null, JSHA = null, JPASS = "", JTOKEN = "", DER = null, JV = [], PRE = null;
+const todayIST = () => new Date().toLocaleDateString("en-CA", {timeZone: "Asia/Kolkata"});
+const b64e = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const b64d = s => Uint8Array.from(atob(s.replace(/\s/g, "")), c => c.charCodeAt(0));
+async function aesKey(pass, salt, it) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass.trim()), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({name: "PBKDF2", hash: "SHA-256", salt, iterations: it}, base, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]);
+}
+async function encJ(obj, pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), it = 250000;
+  const ct = await crypto.subtle.encrypt({name: "AES-GCM", iv}, await aesKey(pass, salt, it), new TextEncoder().encode(JSON.stringify(obj)));
+  return JSON.stringify({v: 1, it, salt: b64e(salt), iv: b64e(iv), ct: b64e(new Uint8Array(ct))});
+}
+async function decJ(text, pass) {
+  const e = JSON.parse(text);
+  try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: b64d(e.iv)}, await aesKey(pass, b64d(e.salt), +e.it), b64d(e.ct)))); }
+  catch (x) { throw new Error("That passphrase doesn't open the saved trades."); }
+}
+function defaultRepo() {
+  const h = location.hostname, seg = location.pathname.split("/").filter(Boolean)[0];
+  return h.endsWith(".github.io") ? h.replace(".github.io", "") + "/" + (seg || h) : "";
+}
+const ghURL = () => `https://api.github.com/repos/${$("j-repo").value.trim()}/contents/journal.enc`;
+const ghHead = () => Object.assign({Accept: "application/vnd.github+json"}, JTOKEN ? {Authorization: "Bearer " + JTOKEN} : {});
+async function ghGet() {
+  const r = await fetch(ghURL() + "?t=" + Date.now(), {cache: "no-store", headers: ghHead()});
+  if (r.status === 404) return null;
+  if (r.status === 401) throw new Error("GitHub refused the token. Check it, or clear the token box to open read-only.");
+  if (!r.ok) throw new Error(`GitHub answered ${r.status}. Check the repository name.`);
+  const j = await r.json();
+  return {sha: j.sha, text: new TextDecoder().decode(b64d(j.content))};
+}
+async function ghPut(text) {
+  if (!JTOKEN) throw new Error("Add your GitHub token above to save changes.");
+  const r = await fetch(ghURL(), {method: "PUT", headers: Object.assign({"Content-Type": "application/json"}, ghHead()),
+    body: JSON.stringify(Object.assign({message: "Update trade journal", content: btoa(text)}, JSHA ? {sha: JSHA} : {}))});
+  if (r.status === 409 || r.status === 422) throw new Error("The saved trades changed somewhere else. Press Reload, then make the change again.");
+  if (r.status === 401 || r.status === 403 || r.status === 404) throw new Error("GitHub refused to save. The token needs Contents: Read and write on this repository.");
+  if (!r.ok) throw new Error(`GitHub answered ${r.status} while saving.`);
+  JSHA = (await r.json()).content.sha;
+}
+async function loadDerived() {
+  DER = null;
+  try { const r = await fetch("data/portfolio.enc", {cache: "no-cache"}); if (r.ok) DER = await decJ(await r.text(), JPASS); } catch (e) { DER = null; }
+}
+const sig = u => JSON.stringify([String(u.sym).toUpperCase(), String(u.d), +u.price, +u.qty | 0, +u.stop || 0, +u.target || 0, u.auto !== false]);
+function computeJ() {
+  const ch = num("cost") / 200, byId = new Map(((DER && DER.trades) || []).map(d => [d.id, d]));
+  let realized = 0, invested = 0, unreal = 0;
+  JV = J.trades.map(t => {
+    const d = byId.get(t.id), same = d && sig(d.used) === sig(t), q = +t.qty | 0, p = +t.price;
+    const v = {t, status: "open", last: d && d.used.sym === String(t.sym).toUpperCase() ? d.last : null, lastD: d ? d.last_d : null, days: same ? d.days : null, alerts: same ? d.alerts : [], fresh: !same};
+    if (t.sell) Object.assign(v, {status: "closed", exit: +t.sell.price, exitD: t.sell.d, why: "Sold"});
+    else if (same && d.status === "closed") Object.assign(v, {status: "closed", exit: d.exit, exitD: d.exit_d, why: d.why === "target" ? "Target hit" : "Stop-loss hit"});
+    if (v.status === "closed") { v.pnl = q * (v.exit * (1 - ch) - p * (1 + ch)); realized += v.pnl; }
+    else { invested += q * p * (1 + ch); if (v.last != null) { v.pnl = q * (v.last * (1 - ch) - p * (1 + ch)); unreal += v.pnl; } }
+    return v;
+  });
+  const adj = (J.cash || []).reduce((a, c) => a + (+c.amt || 0), 0), capital = (+J.start || 0) + adj + realized;
+  JM = {start: +J.start || 0, adj, realized, capital, invested, open: JV.filter(v => v.status === "open").length, cash: capital - invested, unreal, value: capital + unreal};
+}
+const heldSyms = () => new Set(J ? JV.filter(v => v.status === "open").map(v => String(v.t.sym).toUpperCase()) : []);
+function renderJ() {
+  computeJ();
+  const M = JM, sg = n => (n >= 0 ? "+" : "") + inr(n);
+  $("j-kp").innerHTML = [[inr(M.value), "Portfolio value"], [inr(M.capital), "Capital that sizes new trades"], [sg(M.realized), "Booked profit"], [sg(M.unreal), "Open profit (last close)"], [inr(M.cash), "Free cash"], [String(M.open), "Open trades"]]
+    .map(([x, l]) => `<div><b>${esc(x)}</b><span>${l}</span></div>`).join("");
+  const al = [];
+  JV.forEach(v => {
+    const s = esc(v.t.sym);
+    if (v.status === "open" && v.alerts.includes("time")) al.push(`<div class="alert warn"><b>${s}</b>: held ${v.days} trading days, your time limit. Consider selling.</div>`);
+    if (v.status === "open" && v.alerts.includes("noprice") && v.t.d < (DER && DER.asof || "")) al.push(`<div class="alert warn"><b>${s}</b>: no NSE price on the latest day. Check the symbol, or that it's still trading.</div>`);
+  });
+  if (JV.some(v => v.fresh && !v.t.sell)) al.push(`<div class="alert">Trades marked <span class="pill">new</span> are checked against NSE prices at the next daily run.</div>`);
+  $("j-alerts").innerHTML = al.join("");
+  const act = (v, ...b) => `<div class="jb">${b.map(([a, l]) => `<button type="button" class="ghost" data-j="${a}" data-id="${esc(v.t.id)}">${l}</button>`).join("")}</div>`;
+  const pc = v => v.pnl == null ? "<td>–</td>" : `<td class="${v.pnl >= 0 ? "ok" : "bad"}">${sg(v.pnl)}</td>`;
+  const open = JV.filter(v => v.status === "open"), closed = JV.filter(v => v.status === "closed").sort((a, b) => a.exitD < b.exitD ? 1 : -1);
+  $("j-open-t").querySelector("tbody").innerHTML = open.length ? open.map(v => `<tr><td><b>${esc(v.t.sym)}</b>${v.fresh ? `<span class="pill">new</span>` : ""}${act(v, ["sell", "Sell"], ["edit", "Edit"])}</td>${pc(v)}<td>${v.last == null ? "–" : px(v.last)}</td><td>${(+v.t.qty).toLocaleString("en-IN")}</td><td>${px(+v.t.price)}</td><td>${+v.t.stop ? px(+v.t.stop) : "–"}</td><td>${+v.t.target ? px(+v.t.target) : "–"}</td><td>${esc(fmtDate(v.t.d))}</td></tr>`).join("") : `<tr><td colspan="8" class="empty">None. Use “I bought this” on a pick, or + Add a trade.</td></tr>`;
+  $("j-closed-t").querySelector("tbody").innerHTML = closed.length ? closed.map(v => `<tr><td><b>${esc(v.t.sym)}</b>${act(v, ["edit", "Edit"])}</td>${pc(v)}<td>${v.why}</td><td>${esc(fmtDate(v.exitD))}</td><td>${(+v.t.qty).toLocaleString("en-IN")}</td><td>${px(+v.t.price)}</td><td>${px(v.exit)}</td><td>${esc(fmtDate(v.t.d))}</td></tr>`).join("") : `<tr><td colspan="8" class="empty">None yet.</td></tr>`;
+  if (!PRE) PRE = Object.fromEntries(["capital", "invested", "open"].map(k => [k, $(k).value]));
+  ["capital", "invested", "open"].forEach(k => { $(k).readOnly = true; $(k).value = k === "open" ? M.open : Math.round(k === "capital" ? M.capital : M.invested); });
+  $("money-note").textContent = "Capital, amount invested and open trades come from My trades. Risk and limits below are still yours to set.";
+  $("j-add").disabled = $("j-money").disabled = !JTOKEN;
+  $("j-save").textContent = JTOKEN ? "" : "Read-only: add your GitHub token above to make changes.";
+  renderPlan(); $("cfg").value = configText();
+}
+async function saveJ(mut, okMsg) {
+  const before = clone(J);
+  mut(J); renderJ(); $("j-save").textContent = "Saving…";
+  try { await ghPut(await encJ(J, JPASS)); $("j-save").textContent = okMsg || "Saved."; }
+  catch (e) { J = before; renderJ(); $("j-save").textContent = "Not saved: " + e.message; }
+}
+async function openJ() {
+  JPASS = $("j-pass").value; JTOKEN = $("j-token").value.trim();
+  if (JPASS.trim().length < 12) { $("j-msg").textContent = "Use a passphrase of at least 12 characters (4 random words is good)."; return; }
+  if (!/^[\w.-]+\/[\w.-]+$/.test($("j-repo").value.trim())) { $("j-msg").textContent = "Enter the repository as owner/name."; return; }
+  $("j-open").disabled = true; $("j-msg").textContent = "Opening…";
+  try {
+    const g = await ghGet();
+    if (!g) {
+      if (!JTOKEN) throw new Error("No trades are saved yet. Add your GitHub token to start.");
+      $("j-msg").textContent = "";
+      return startForm();
+    }
+    J = await decJ(g.text, JPASS); JSHA = g.sha; J.trades = J.trades || []; J.cash = J.cash || [];
+    rememberJ(); await loadDerived(); showJ();
+  } catch (e) { $("j-msg").textContent = e.message; }
+  finally { $("j-open").disabled = false; }
+}
+function rememberJ() {
+  try { if ($("j-remember").checked) localStorage.setItem(JKEY, JSON.stringify({pass: JPASS, token: JTOKEN, repo: $("j-repo").value.trim()})); else localStorage.removeItem(JKEY); } catch (e) {}
+}
+function showJ() { $("j-lock").hidden = true; $("j-main").hidden = false; $("j-msg").textContent = ""; renderJ(); }
+function startForm() {
+  $("j-msg").innerHTML = `<span class="jform" style="display:block"><b>No trades saved yet.</b> Starting capital (₹) <input id="j-start" type="number" min="0" step="1000" inputmode="numeric" value="${Math.round(num("capital"))}" style="max-width:200px"> <button type="button" id="j-create">Create my trade journal</button></span>`;
+  $("j-create").addEventListener("click", async () => {
+    J = {v: 1, start: +$("j-start").value || 0, since: todayIST(), cash: [], trades: []}; JSHA = null;
+    try { $("j-create").disabled = true; await ghPut(await encJ(J, JPASS)); rememberJ(); showJ(); $("j-save").textContent = "Created. Now add the trades you hold."; }
+    catch (e) { $("j-create").disabled = false; J = null; $("j-msg").append(" " + e.message); }
+  });
+}
+function lockJ() {
+  J = JM = DER = null; JV = []; JPASS = JTOKEN = ""; $("j-pass").value = "";
+  try { localStorage.removeItem(JKEY); } catch (e) {}
+  ["capital", "invested", "open"].forEach(k => $(k).readOnly = false);
+  if (PRE) ["capital", "invested", "open"].forEach(k => $(k).value = PRE[k]);
+  PRE = null;
+  $("money-note").textContent = "Quantities are worked out from these numbers in your browser. Nothing you type here leaves this page.";
+  $("j-main").hidden = true; $("j-lock").hidden = false; $("j-form").innerHTML = ""; renderPlan();
+}
+const fld = (id, label, val, type = "number", extra = "") => `<label>${label}<input id="${id}" type="${type}" value="${esc(val ?? "")}" ${type === "number" ? 'step="any" inputmode="decimal"' : ""} ${extra}></label>`;
+function holdFor(setup) {
+  const all = [...S.setups, ...((LATEST && LATEST.config && LATEST.config.setups) || [])], s = all.find(x => x.name === setup);
+  return s ? +s.hold || 0 : 20;
+}
+function tradeForm(t, isNew) {
+  $("j-form").innerHTML = `<div class="jform"><h3>${isNew ? "Add a trade" : "Edit " + esc(t.sym)}</h3>
+    <p class="meta">Enter what you actually paid. With automatic exit on, the daily run marks the trade sold on the first day after you bought that the stop-loss or target is hit, so keep these the same as the orders at your broker.</p>
+    <div class="grid">${fld("f-sym", "Stock (NSE symbol)", t.sym, "text", 'autocapitalize="characters" autocomplete="off"')}${fld("f-setup", "Setup (optional)", t.setup, "text")}
+    ${fld("f-d", "Bought on", t.d, "date")}${fld("f-price", "Buy price (₹)", t.price)}${fld("f-qty", "Quantity", t.qty, "number", 'step="1" inputmode="numeric"')}
+    ${fld("f-stop", "Stop-loss (₹, 0 = none)", t.stop)}${fld("f-target", "Target (₹, 0 = none)", t.target)}${fld("f-hold", "Max days to hold (0 = none)", t.hold, "number", 'step="1"')}</div>
+    <div class="row"><label class="chk"><input type="checkbox" id="f-auto"${t.auto !== false ? " checked" : ""}>Mark it sold automatically when the stop-loss or target is hit</label></div>
+    ${t.sell ? `<div class="grid">${fld("f-sd", "Sold on", t.sell.d, "date")}${fld("f-sp", "Sell price (₹)", t.sell.price)}</div>` : ""}
+    <div class="row"><button type="button" id="f-save">Save</button><button type="button" class="ghost" id="f-cancel">Cancel</button>${isNew ? "" : `<button type="button" class="ghost" id="f-del">Delete trade</button>`}<span class="meta" id="f-msg"></span></div></div>`;
+  $("j-form").scrollIntoView({block: "nearest"});
+  $("f-cancel").onclick = () => $("j-form").innerHTML = "";
+  if (!isNew) $("f-del").onclick = () => { if (confirm(`Delete ${t.sym} from your trades?`)) { $("j-form").innerHTML = ""; saveJ(j => j.trades = j.trades.filter(x => x.id !== t.id), "Deleted."); } };
+  $("f-save").onclick = () => {
+    const n = {id: t.id || "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sym: $("f-sym").value.trim().toUpperCase(), setup: $("f-setup").value.trim(), d: $("f-d").value,
+      price: +$("f-price").value, qty: Math.floor(+$("f-qty").value), stop: +$("f-stop").value || 0, target: +$("f-target").value || 0, hold: Math.floor(+$("f-hold").value) || 0, auto: $("f-auto").checked,
+      sell: t.sell ? {d: $("f-sd").value, price: +$("f-sp").value} : null};
+    const bad = !/^[A-Z0-9&\-]{1,20}$/.test(n.sym) ? "Enter the NSE symbol, like TCS." : !n.d ? "Enter the date you bought." : !(n.price > 0) ? "Enter the buy price." : !(n.qty >= 1) ? "Enter the quantity."
+      : n.stop && n.stop >= n.price ? "The stop-loss should be below the buy price." : n.target && n.target <= n.price ? "The target should be above the buy price." : n.sell && !(n.sell.price > 0 && n.sell.d) ? "Enter the sell date and price." : "";
+    if (bad) { $("f-msg").textContent = bad; return; }
+    $("j-form").innerHTML = "";
+    saveJ(j => { const i = j.trades.findIndex(x => x.id === n.id); if (i < 0) j.trades.push(n); else j.trades[i] = n; }, isNew ? `Added ${n.sym}.` : `Saved ${n.sym}.`);
+  };
+}
+function sellForm(t) {
+  const v = JV.find(x => x.t.id === t.id);
+  $("j-form").innerHTML = `<div class="jform"><h3>Sell ${esc(t.sym)}</h3><div class="grid">${fld("s-d", "Sold on", todayIST(), "date")}${fld("s-p", "Sell price (₹)", v && v.last != null ? v.last : t.price)}</div>
+    <div class="row"><button type="button" id="s-save">Mark as sold</button><button type="button" class="ghost" id="s-cancel">Cancel</button><span class="meta" id="s-msg"></span></div></div>`;
+  $("j-form").scrollIntoView({block: "nearest"});
+  $("s-cancel").onclick = () => $("j-form").innerHTML = "";
+  $("s-save").onclick = () => {
+    const sp = +$("s-p").value, sd = $("s-d").value;
+    if (!(sp > 0) || !sd) { $("s-msg").textContent = "Enter the date and price you sold at."; return; }
+    $("j-form").innerHTML = "";
+    saveJ(j => { const x = j.trades.find(y => y.id === t.id); x.sell = {d: sd, price: sp}; }, `Sold ${t.sym}.`);
+  };
+}
+function moneyForm() {
+  const rows = (J.cash || []).map((c, i) => `<tr><td>${esc(fmtDate(c.d))}</td><td>${(c.amt >= 0 ? "+" : "") + inr(c.amt)}</td><td>${esc(c.note || "")}</td><td><button type="button" class="ghost" data-cdel="${i}">Remove</button></td></tr>`).join("");
+  $("j-form").innerHTML = `<div class="jform"><h3>Capital and deposits</h3>
+    <div class="grid">${fld("m-start", "Starting capital (₹)", J.start)}${fld("m-since", "Since", J.since, "date")}</div>
+    <div class="row"><button type="button" id="m-save">Save starting capital</button></div>
+    <h4>Add or withdraw money</h4><p class="meta">Money you add to or take out of your trading account. Use a minus sign for a withdrawal.</p>
+    <div class="grid">${fld("m-amt", "Amount (₹)", "")}${fld("m-d", "Date", todayIST(), "date")}${fld("m-note", "Note", "", "text")}</div>
+    <div class="row"><button type="button" class="ghost" id="m-add">Add</button><button type="button" class="ghost" id="m-cancel">Close</button><span class="meta" id="m-msg"></span></div>
+    ${rows ? `<div class="scroll"><table><thead><tr><th>Date</th><th>Amount</th><th>Note</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}</div>`;
+  $("m-cancel").onclick = () => $("j-form").innerHTML = "";
+  $("m-save").onclick = () => { const v = +$("m-start").value; if (!(v >= 0)) { $("m-msg").textContent = "Enter your starting capital."; return; } saveJ(j => { j.start = v; j.since = $("m-since").value; }, "Starting capital saved.").then(moneyForm); };
+  $("m-add").onclick = () => { const a = +$("m-amt").value; if (!a || !$("m-d").value) { $("m-msg").textContent = "Enter an amount and date."; return; } saveJ(j => j.cash.push({d: $("m-d").value, amt: a, note: $("m-note").value.trim()}), a > 0 ? "Deposit added." : "Withdrawal added.").then(moneyForm); };
+  $("j-form").querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => saveJ(j => j.cash.splice(+b.dataset.cdel, 1), "Removed.").then(moneyForm));
+}
+function buyFromPick(p) {
+  if (!p) return;
+  if (!J) { $("mine").scrollIntoView(); $("j-msg").textContent = `Open your trades first, then press “I bought this” on ${p.sym} again.`; return; }
+  if (!JTOKEN) { $("mine").scrollIntoView(); $("j-save").textContent = "Add your GitHub token to save trades."; return; }
+  $("mine").scrollIntoView();
+  tradeForm({sym: p.sym, setup: p.setup, d: todayIST(), price: +p.entry.toFixed(2), qty: p.qty, stop: +p.stop.toFixed(2), target: +p.target.toFixed(2), hold: holdFor(p.setup), auto: true}, true);
+}
+$("j-open").addEventListener("click", openJ);
+$("j-pass").addEventListener("keydown", e => { if (e.key === "Enter") openJ(); });
+$("j-lockbtn").addEventListener("click", lockJ);
+$("j-add").addEventListener("click", () => tradeForm({d: todayIST(), hold: 20, auto: true}, true));
+$("j-money").addEventListener("click", moneyForm);
+$("j-reload").addEventListener("click", async () => {
+  $("j-save").textContent = "Reloading…";
+  try { const g = await ghGet(); if (g) { J = await decJ(g.text, JPASS); JSHA = g.sha; J.trades = J.trades || []; J.cash = J.cash || []; } await loadDerived(); renderJ(); $("j-save").textContent = "Up to date."; }
+  catch (e) { $("j-save").textContent = e.message; }
+});
+["j-open-t", "j-closed-t"].forEach(id => $(id).addEventListener("click", e => {
+  const b = e.target.closest("button[data-j]"); if (!b) return;
+  const t = J.trades.find(x => x.id === b.dataset.id); if (!t) return;
+  if (b.dataset.j === "sell") sellForm(t); else tradeForm(clone(t), false);
+}));
+$("cost").addEventListener("input", () => { if (J) renderJ(); });
+$("j-repo").value = defaultRepo();
+try {
+  const r = JSON.parse(localStorage.getItem(JKEY) || "null");
+  if (r && r.pass) { $("j-pass").value = r.pass; $("j-token").value = r.token || ""; if (r.repo) $("j-repo").value = r.repo; $("j-remember").checked = true; setTimeout(openJ, 0); }
+} catch (e) {}
 
 renderSetups();
 fetch("data/latest.json", {cache: "no-cache"}).then(r => { if (!r.ok) throw 0; return r.json(); }).then(L => {

@@ -37,6 +37,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install the encryption library (for your trade journal)
+        run: pip install --quiet cryptography
+
       # NSE files already downloaded on earlier runs, so each day only fetches the newest one.
       - uses: actions/cache/restore@v4
         with:
@@ -51,6 +54,7 @@ jobs:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
           CAPITAL: ${{ secrets.CAPITAL }}
+          JOURNAL_KEY: ${{ secrets.JOURNAL_KEY }}
           SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
           FORCE_EMAIL: ${{ inputs.force_email && '1' || '0' }}
 

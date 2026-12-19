@@ -42,6 +42,22 @@ For education and research only. This is not investment advice.
 
 Your site is then at `https://YOUR-USERNAME.github.io/nse-planner/`.
 
+## Your trades (capital that follows your results)
+
+Open **My trades** on the website to log what you buy ("I bought this" on a pick fills it in), sell by hand, and add or withdraw money. Each daily run:
+
+- marks a trade sold on the first day after you bought that its stop-loss or target is hit (a day that hits both counts as the stop, like the backtest),
+- works out your capital as starting capital + deposits + booked profit, minus costs,
+- sizes the picks from it, skips stocks you already hold, and emails your open trades with alerts (time limit reached, no price).
+
+Trades are saved as `journal.enc`, encrypted with AES-256-GCM using your passphrase (PBKDF2, 250,000 rounds). Setup:
+
+1. Pick a passphrase of at least 4 random words and save it as the secret `JOURNAL_KEY`.
+2. Make a fine-grained GitHub token for this repository only, with **Contents: Read and write**. The website uses it to save `journal.enc`; it is kept only in your browser.
+3. On the website, enter both under **My trades**, press **Open my trades** and enter your starting capital.
+
+Once it is set up, put placeholders back in `config.json` (`capital` 500000, `invested` 0, `open` 0): the journal overrides them. Saving trades adds commits to GitHub, so press **Fetch origin** in GitHub Desktop before pushing your own changes.
+
 ## Changing the rules
 
 On the website, edit setups under **Your rules**, scan to check them, then open **Use these rules for the daily email**, copy the config and paste it over `config.json` on GitHub (pencil icon → paste → Commit). The next run uses it.

@@ -5,6 +5,7 @@ Environment:   GMAIL_USER, GMAIL_APP_PASSWORD, MAIL_TO   send the email through 
                SITE_URL      link to the website in the email
                CAPITAL       overrides money.capital in config.json (keep your capital private)
                FORCE_EMAIL=1 send even if this trading day was already emailed
+               JOURNAL_KEY   passphrase of journal.enc (your trades); its capital overrides config.json
 """
 import html
 import json
@@ -20,6 +21,7 @@ from email.mime.text import MIMEText
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine as E  # noqa: E402
+import journal  # noqa: E402
 import nse  # noqa: E402
 
 ROOT = nse.ROOT
@@ -115,6 +117,25 @@ def main():
         every += d["bt"]
     print(f"Scanned {len(stocks)} stocks")
 
+    # ----- your trade journal (encrypted): real capital, open trades and automatic exits -----
+    jstate, jerr = None, None
+    jkey = os.environ.get("JOURNAL_KEY", "").strip()
+    jpath = os.path.join(ROOT, "journal.enc")
+    if os.path.exists(jpath) and jkey:
+        try:
+            with open(jpath) as fh:
+                jstate = journal.derive(journal.decrypt(fh.read(), jkey), raw, asof_s, float(money["cost"]))
+            jm = jstate["money"]
+            money = dict(money, capital=jm["capital"], invested=jm["invested"], open=jm["open"])
+            print(f"Trade journal: {len(jstate['trades'])} trades, {jm['open']} open")
+        except Exception as e:
+            jerr = f"Your trade journal could not be read ({e}). Picks are sized from config.json instead."
+            print(f"::error title=Trade journal not read::{jerr}")
+    elif os.path.exists(jpath):
+        jerr = "Add the JOURNAL_KEY secret on GitHub so the daily scan can use your trades. Picks are sized from config.json."
+        print(f"::warning title=Trade journal not read::{jerr}")
+    held = {t["used"]["sym"] for t in jstate["trades"] if t["status"] == "open"} if jstate else set()
+
     f = {"capital": float(money["capital"]), "risk": float(money["risk"]), "maxpos": E.num(money["maxpos"], 100),
          "maxtr": int(E.num(money["maxtr"], 1)), "cost": float(money["cost"]), "mkt": mkt["mode"]}
     risk_rs = f["capital"] * f["risk"] / 100 * (0.5 if weak_now and f["mkt"] == "halve" else 1)
@@ -125,17 +146,22 @@ def main():
         if p:
             sigs.append({**p, "sym": d["sym"], "date": d["dt"][i], "close": d["c"][i], "rank": E.val(d, rank, i), "bt": E.stat(d["bt"])})
     sigs.sort(key=lambda s: -E.rank_key(s["rank"]))
-    cash = f["capital"] - float(money.get("invested", 0))
-    slots = 0 if (weak_now and f["mkt"] == "block") else max(0, f["maxtr"] - int(money.get("open", 0)))
-    picks, rest = [], []
-    for s in sigs:
-        q = math.floor(min(risk_rs / (s["entry"] - s["stop"]), f["capital"] * f["maxpos"] / 100 / s["entry"], cash / s["entry"]))
-        if slots > 0 and q >= 1:
-            picks.append({**s, "qty": q})
-            cash -= q * s["entry"]
-            slots -= 1
-        else:
-            rest.append(s)
+
+    def allocate(sigs):
+        cash = f["capital"] - float(money.get("invested", 0))
+        slots = 0 if (weak_now and f["mkt"] == "block") else max(0, f["maxtr"] - int(money.get("open", 0)))
+        picks, rest = [], []
+        for s in sigs:
+            q = math.floor(min(risk_rs / (s["entry"] - s["stop"]), f["capital"] * f["maxpos"] / 100 / s["entry"], max(cash, 0) / s["entry"]))
+            if slots > 0 and q >= 1:
+                picks.append({**s, "qty": q})
+                cash -= q * s["entry"]
+                slots -= 1
+            else:
+                rest.append(s)
+        return picks, rest
+    picks, rest = allocate(sigs)                                   # public: the website re-sizes for each visitor
+    my_picks, my_rest = allocate([s for s in sigs if s["sym"] not in held])  # email: skips stocks you already hold
 
     bt = E.portfolio(stocks, f, nifty, rank)
     T, c = bt["trades"], bt["curve"]
@@ -172,7 +198,7 @@ def main():
         # Equity as % of starting capital (100 = start).
         "curve": [{"t": x["t"], "eq": round(x["eq"] / f["capital"] * 100, 2), "n": x["n"]} for x in c[::step] + ([c[-1]] if c else [])],
         "trades": [{k: t[k] for k in ("sym", "setup", "in", "out", "days", "buy", "sell", "why", "r")} for t in T[-200:][::-1]],
-        "config": {k: v for k, v in cfg.items() if k != "money"} | {"money": {k: v for k, v in money.items() if k != "capital"}},
+        "config": {k: v for k, v in cfg.items() if k != "money"} | {"money": {k: money[k] for k in ("risk", "maxpos", "maxtr", "cost") if k in money}},
     }
     latest["rank_label"] = rank["k"] + (f" {rank.get('n')}" if E.IND.get(rank["k"], {}).get("n") else "")
 
@@ -190,11 +216,14 @@ def main():
         json.dump(hist, fh, separators=(",", ":"))
     with open(os.path.join(OUT, "data", "latest.json"), "w") as fh:
         json.dump(latest, fh, separators=(",", ":"), default=str)
+    if jstate:  # only readable with your passphrase
+        with open(os.path.join(OUT, "data", "portfolio.enc"), "w") as fh:
+            fh.write(journal.encrypt(jstate, jkey))
     print(f"Website written to out/ ({os.path.getsize(os.path.join(OUT, 'data', 'history.json')) / 1e6:.1f} MB of history)")
 
     # ----- email -----
-    mail = dict(latest, picks=[dict(clean(p), qty=p["qty"]) for p in picks], risk_rs=risk_rs)
-    body = email_html(mail, f, os.environ.get("SITE_URL", ""))
+    mail = dict(latest, picks=[dict(clean(p), qty=p["qty"]) for p in my_picks], rest=[clean(p) for p in my_rest], risk_rs=risk_rs)
+    body = email_html(mail, f, os.environ.get("SITE_URL", ""), jstate, jerr, state_last_emailed())
     with open(os.path.join(ROOT, "email-preview.html"), "w", encoding="utf-8") as fh:
         fh.write(body)
     # Email each trading day once. GitHub often starts scheduled runs hours late (even after
@@ -240,7 +269,56 @@ def fmt(x):
     return f"{x:,.2f}"
 
 
-def email_html(L, f, site_url):
+def state_last_emailed():
+    try:
+        with open(os.path.join(nse.CACHE, "state.json")) as fh:
+            return json.load(fh).get("emailed", "")
+    except (OSError, ValueError):
+        return ""
+
+
+def portfolio_html(J, jerr, since):
+    """Your money, trades closed since the last email, things to act on, and open trades."""
+    if not J:
+        return f"<p style='color:#9a6200'>{html.escape(jerr)}</p>" if jerr else ""
+    m = J["money"]
+    sgn = lambda n: ("+" if n >= 0 else "−") + inr(abs(n))
+    col = lambda n: "#007a47" if n >= 0 else "#c0362c"
+    td = 'style="padding:6px 8px;border-bottom:1px solid #e3e7e5;text-align:right;white-space:nowrap"'
+    tl = 'style="padding:6px 8px;border-bottom:1px solid #e3e7e5;text-align:left;white-space:nowrap"'
+    out = [f"<h3 style='margin:22px 0 6px'>Your portfolio</h3><p style='margin:0 0 8px'>Value <b>{inr(m['value'])}</b> · "
+           f"booked profit <b style='color:{col(m['realized'])}'>{sgn(m['realized'])}</b> · open profit "
+           f"<b style='color:{col(m['unreal'])}'>{sgn(m['unreal'])}</b> · free cash {inr(m['cash'])}. "
+           f"New trades are sized from {inr(m['capital'])}.</p>"]
+    closed = [t for t in J["trades"] if t["status"] == "closed" and t["why"] != "sold" and t.get("exit_d", "") > since]
+    for t in closed:
+        u = t["used"]
+        word = "hit its target" if t["why"] == "target" else "hit its stop-loss"
+        out.append(f"<p style='margin:4px 0;padding:8px 10px;border-radius:8px;background:{'#eafaf2' if t['pnl'] >= 0 else '#fdecea'}'>"
+                   f"<b>{html.escape(u['sym'])}</b> {word} on {datetime.fromisoformat(t['exit_d']).strftime('%d %b')} at ₹{fmt(t['exit'])}: "
+                   f"<b style='color:{col(t['pnl'])}'>{sgn(t['pnl'])}</b>. Marked as sold.</p>")
+    for t in J["trades"]:
+        if t["status"] != "open":
+            continue
+        u = t["used"]
+        if "time" in t["alerts"]:
+            out.append(f"<p style='margin:4px 0;color:#9a6200'><b>{html.escape(u['sym'])}</b>: held {t['days']} trading days, your time limit. Consider selling.</p>")
+        if "noprice" in t["alerts"] and u["d"] < J["asof"]:
+            out.append(f"<p style='margin:4px 0;color:#9a6200'><b>{html.escape(u['sym'])}</b>: no NSE price on {J['asof']}. Check it is still trading.</p>")
+    opn = [t for t in J["trades"] if t["status"] == "open"]
+    if opn:
+        head = "".join(f"<th {tl if i == 0 else td}>{h}</th>" for i, h in enumerate(["Open trade", "Qty", "Bought", "Last", "Profit", "Stop", "Target"]))
+        rows = "".join(
+            f"<tr><td {tl}><b>{html.escape(t['used']['sym'])}</b></td><td {td}>{t['used']['qty']:,}</td><td {td}>{fmt(t['used']['price'])}</td>"
+            f"<td {td}>{fmt(t['last']) if t['last'] is not None else '–'}</td>"
+            f"<td {td} style='color:{col(t.get('pnl', 0))}'>{sgn(t['pnl']) if 'pnl' in t else '–'}</td>"
+            f"<td {td}>{fmt(t['used']['stop']) if t['used']['stop'] else '–'}</td><td {td}>{fmt(t['used']['target']) if t['used']['target'] else '–'}</td></tr>"
+            for t in opn)
+        out.append(f"<table style='border-collapse:collapse;font-size:14px;width:100%;margin-top:8px'><thead><tr style='color:#5a5f6a'>{head}</tr></thead><tbody>{rows}</tbody></table>")
+    return "".join(out)
+
+
+def email_html(L, f, site_url, J=None, jerr=None, since=""):
     p = L["picks"]
     d = datetime.fromisoformat(L["asof"]).strftime("%d %b %Y")
     b = L["backtest"]
@@ -271,7 +349,7 @@ def email_html(L, f, site_url):
 <div style="font-size:14px;opacity:.9">NSE swing trade plan · {d}</div>
 <div style="font-size:28px;font-weight:700">{len(p)} trade{'s' if len(p) != 1 else ''} · risk {inr(L['risk_rs'])} each</div></div>
 {weak}<p>Place each as a buy stop-limit order for the next session. Once filled, set the stop-loss and target with your broker straight away.</p>
-{table}{more}{bt}{link}
+{table}{more}{portfolio_html(J, jerr, since)}{bt}{link}
 <p style="color:#5a5f6a;font-size:12px">Mechanical rule output for education and research, not investment advice or a recommendation from a SEBI-registered adviser. Prices are unadjusted NSE bhavcopy data.</p>
 </div></body></html>"""
 
