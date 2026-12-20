@@ -6,6 +6,8 @@ Environment:   GMAIL_USER, GMAIL_APP_PASSWORD, MAIL_TO   send the email through 
                CAPITAL       overrides money.capital in config.json (keep your capital private)
                FORCE_EMAIL=1 send even if this trading day was already emailed
                JOURNAL_KEY   passphrase of journal.enc (your trades); its capital overrides config.json
+               SITE_KEY      makes the website private: its data is encrypted with this key, and only
+                             the link in your email (which carries the key after #) opens it
 """
 import html
 import json
@@ -15,6 +17,7 @@ import shutil
 import smtplib
 import sys
 import time
+from urllib.parse import quote
 from datetime import date, datetime, timedelta, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -212,18 +215,28 @@ def main():
     hist = {"asof": asof_s, "months": site["months"], "dates": dates,
             "nifty": [[t, nifty_raw[t]] for t in nifty_dates],
             "stocks": {s: [[di[b[0]], b[1], b[2], b[3], b[4], b[5]] for b in bars] for s, bars in site_data.items()}}
-    with open(os.path.join(OUT, "data", "history.json"), "w") as fh:
-        json.dump(hist, fh, separators=(",", ":"))
-    with open(os.path.join(OUT, "data", "latest.json"), "w") as fh:
-        json.dump(latest, fh, separators=(",", ":"), default=str)
+    site_key = os.environ.get("SITE_KEY", "").strip()
+    for name, obj in (("history", hist), ("latest", latest)):
+        if site_key:  # private website: only the link in your email (it carries the key) opens it
+            with open(os.path.join(OUT, "data", name + ".enc"), "w") as fh:
+                fh.write(journal.encrypt(obj, site_key, gz=True))
+        else:
+            with open(os.path.join(OUT, "data", name + ".json"), "w") as fh:
+                json.dump(obj, fh, separators=(",", ":"), default=str)
+    if not site_key:
+        print("::warning title=Website is public::Anyone can open it. Add a SITE_KEY secret to make it private (see README).")
     if jstate:  # only readable with your passphrase
         with open(os.path.join(OUT, "data", "portfolio.enc"), "w") as fh:
             fh.write(journal.encrypt(jstate, jkey))
-    print(f"Website written to out/ ({os.path.getsize(os.path.join(OUT, 'data', 'history.json')) / 1e6:.1f} MB of history)")
+    hist_p = os.path.join(OUT, "data", "history.enc" if site_key else "history.json")
+    print(f"Website written to out/ ({os.path.getsize(hist_p) / 1e6:.1f} MB of history{', private' if site_key else ''})")
 
     # ----- email -----
     mail = dict(latest, picks=[dict(clean(p), qty=p["qty"]) for p in my_picks], rest=[clean(p) for p in my_rest], risk_rs=risk_rs)
-    body = email_html(mail, f, os.environ.get("SITE_URL", ""), jstate, jerr, state_last_emailed())
+    site_url = os.environ.get("SITE_URL", "")
+    if site_url and site_key:  # the key goes after #, which browsers never send to any server
+        site_url += "#k=" + quote(site_key, safe="")
+    body = email_html(mail, f, site_url, jstate, jerr, state_last_emailed())
     with open(os.path.join(ROOT, "email-preview.html"), "w", encoding="utf-8") as fh:
         fh.write(body)
     # Email each trading day once. GitHub often starts scheduled runs hours late (even after

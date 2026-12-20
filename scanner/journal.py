@@ -14,6 +14,7 @@ Journal (plain JSON, before encryption):
   trade itself on the first day after the buy that the stop-loss or target is hit.
 """
 import base64
+import gzip
 import json
 import os
 from hashlib import pbkdf2_hmac
@@ -25,12 +26,16 @@ def _key(passphrase, salt, it):
     return pbkdf2_hmac("sha256", passphrase.strip().encode("utf-8"), salt, it, 32)
 
 
-def encrypt(obj, passphrase):
+def encrypt(obj, passphrase, gz=False):
+    """gz: compress before encrypting (encrypted data can't be compressed afterwards). Used for the website's data."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     salt, iv = os.urandom(16), os.urandom(12)
-    ct = AESGCM(_key(passphrase, salt, ITER)).encrypt(iv, json.dumps(obj, separators=(",", ":")).encode("utf-8"), None)
+    raw = json.dumps(obj, separators=(",", ":"), default=str).encode("utf-8")
+    if gz:
+        raw = gzip.compress(raw, 6, mtime=0)
+    ct = AESGCM(_key(passphrase, salt, ITER)).encrypt(iv, raw, None)
     b = lambda x: base64.b64encode(x).decode("ascii")
-    return json.dumps({"v": 1, "it": ITER, "salt": b(salt), "iv": b(iv), "ct": b(ct)})
+    return json.dumps({"v": 1, "it": ITER, "salt": b(salt), "iv": b(iv), "ct": b(ct)} | ({"z": "gzip"} if gz else {}))
 
 
 def decrypt(text, passphrase):
@@ -42,6 +47,8 @@ def decrypt(text, passphrase):
         raw = AESGCM(_key(passphrase, d(e["salt"]), int(e["it"]))).decrypt(d(e["iv"]), d(e["ct"]), None)
     except InvalidTag:
         raise ValueError("JOURNAL_KEY does not match the passphrase the journal was saved with") from None
+    if e.get("z") == "gzip":
+        raw = gzip.decompress(raw)
     return json.loads(raw)
 
 

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NSE swing trade planner</title>
+<meta name="robots" content="noindex, nofollow">
 <meta name="description" content="A rule-based swing trade screener and backtester for NSE stocks, updated every trading day: buy-above price, stop-loss, target and quantity sized to your capital.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
@@ -102,10 +103,23 @@ td button{min-height:36px;padding:0 10px;font-size:14px}
 .pill{font-size:12px;padding:1px 8px;border-radius:20px;background:var(--mist);color:var(--mut);margin-left:6px}
 input[readonly]{background:var(--mist)}
 @media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2;padding-block:10px}}
+#lock{display:none;padding:56px 0}
+#lock form{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+#lock input{flex:1 1 260px}
+body.locked>*:not(#lock):not(script){display:none}
+body.locked #lock{display:block}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 </head>
-<body>
+<body class="locked">
+<div id="lock" class="w">
+  <h1>Swing trade planner</h1>
+  <p id="lock-msg">Opening…</p>
+  <form id="lock-form" hidden>
+    <input id="lock-in" type="password" autocomplete="off" aria-label="Your private link or key" placeholder="Paste your private link">
+    <button>Open</button>
+  </form>
+</div>
 <header class="w">
   <h1>Swing trade planner</h1>
   <p>Every trading day after the close, this site scans NSE stocks with a fixed set of rules and lists a buy-above price, stop-loss, target and quantity for your capital. You can also build your own rules and backtest them here.</p>
@@ -248,6 +262,7 @@ input[readonly]{background:var(--mist)}
 </main>
 <footer class="w">
   <p>For education and research only, not investment advice. These are mechanical rule outputs, not recommendations from a SEBI-registered adviser. Prices are unadjusted NSE bhavcopy data: history before a one-day drop of more than 30% (usually a split or bonus) is cut off. Backtests cannot account for slippage, liquidity or circuit limits, and only today's listed stocks are included. Past results do not predict future ones. Always place the stop-loss order with your broker as soon as you are filled.</p>
+  <p id="forget" hidden><a href="#">Forget the private link on this device</a></p>
 </footer>
 
 <script src="engine.js"></script>
@@ -260,6 +275,17 @@ const inr = n => (n < 0 ? "−₹" : "₹") + Math.round(Math.abs(n)).toLocaleSt
 const px = n => n.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const pct = (n, d = 1) => n == null || isNaN(n) ? "–" : (n >= 0 ? "+" : "") + n.toFixed(d) + "%";
 const clone = o => JSON.parse(JSON.stringify(o));
+const SKEY = "nse-site-key";
+let SITE = "", ENC = false;
+function keyFromHash() {  // arrived from the email: remember the key, then take it out of the address bar
+  const m = location.hash.match(/[#&]k=([^&]+)/);
+  if (!m) return false;
+  SITE = decodeURIComponent(m[1]);
+  try { localStorage.setItem(SKEY, SITE); } catch (e) {}
+  history.replaceState(null, "", location.pathname + location.search);
+  return true;
+}
+if (!keyFromHash()) { try { SITE = localStorage.getItem(SKEY) || ""; } catch (e) {} }
 const fmtDate = s => s ? new Date(s + "T12:00:00").toLocaleDateString("en-IN", {day: "numeric", month: "short", year: "numeric"}) : "–";
 
 /* ---------- templates ---------- */
@@ -498,7 +524,7 @@ function setProg(p, t) { if (p != null) $("pb").style.width = Math.round(p * 100
 let HIST = null, stopFlag = false;
 async function loadHistory() {
   if (HIST) return HIST;
-  const r = await fetch("data/history.json", {cache: "no-cache"});
+  const r = await fetch(ENC ? "data/history.enc" : "data/history.json", {cache: "no-cache"});
   if (!r.ok) throw new Error("Price history isn't available yet. The daily job builds it after its first run.");
   const total = +r.headers.get("Content-Length") || 0, reader = r.body.getReader(), parts = []; let got = 0;
   for (;;) {
@@ -506,7 +532,9 @@ async function loadHistory() {
     parts.push(value); got += value.length;
     setProg(total ? 0.05 + 0.45 * got / total : null, `Downloading price history: ${(got / 1e6).toFixed(1)} MB${total ? ` of ${(total / 1e6).toFixed(1)} MB` : ""}…`);
   }
-  const h = JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+  const txt = new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+  if (ENC) setProg(0.5, "Unlocking price history…");
+  const h = ENC ? await openEnc(txt, SITE) : JSON.parse(txt);
   h.data = {};
   for (const [s, rows] of Object.entries(h.stocks)) h.data[s] = rows.map(b => [h.dates[b[0]], b[1], b[2], b[3], b[4], b[5]]);
   return (HIST = h);
@@ -576,9 +604,14 @@ async function encJ(obj, pass) {
   const ct = await crypto.subtle.encrypt({name: "AES-GCM", iv}, await aesKey(pass, salt, it), new TextEncoder().encode(JSON.stringify(obj)));
   return JSON.stringify({v: 1, it, salt: b64e(salt), iv: b64e(iv), ct: b64e(new Uint8Array(ct))});
 }
-async function decJ(text, pass) {
+async function openEnc(text, pass) {  // throws if the key is wrong
   const e = JSON.parse(text);
-  try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: b64d(e.iv)}, await aesKey(pass, b64d(e.salt), +e.it), b64d(e.ct)))); }
+  let u8 = new Uint8Array(await crypto.subtle.decrypt({name: "AES-GCM", iv: b64d(e.iv)}, await aesKey(pass, b64d(e.salt), +e.it), b64d(e.ct)));
+  if (e.z === "gzip") u8 = new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  return JSON.parse(new TextDecoder().decode(u8));
+}
+async function decJ(text, pass) {
+  try { return await openEnc(text, pass); }
   catch (x) { throw new Error("That passphrase doesn't open the saved trades."); }
 }
 function defaultRepo() {
@@ -779,11 +812,48 @@ try {
 } catch (e) {}
 
 renderSetups();
-fetch("data/latest.json", {cache: "no-cache"}).then(r => { if (!r.ok) throw 0; return r.json(); }).then(L => {
+boot();
+
+/* ---------- private site: the data is encrypted; the link in the email carries the key after # ---------- */
+async function boot() {
+  let L = null;
+  try {
+    const r = await fetch("data/latest.enc", {cache: "no-cache"});
+    if (r.ok) {
+      ENC = true;
+      $("forget").hidden = false;
+      if (!SITE) return lockSite("This planner is private. Open it with the link in your daily email. This device remembers it afterwards.");
+      $("lock-msg").textContent = "Opening…";
+      try { L = await openEnc(await r.text(), SITE); }
+      catch (e) { forgetSite(); return lockSite("That link doesn't open this planner. It may be from before the key was changed: use the link in your latest email."); }
+    } else {
+      const p = await fetch("data/latest.json", {cache: "no-cache"});
+      if (p.ok) L = await p.json();
+    }
+  } catch (e) { L = null; }
+  document.body.classList.remove("locked");
+  if (!L) { $("view-label").textContent = "Today's scan isn't available yet. It appears after the daily job's first run. You can still scan with your own rules below."; return; }
   LATEST = L;
   if (!saved) { applyConfig(L.config, true); const m = L.config.money || {}; MONEY.forEach(k => { if (m[k] != null && k !== "capital") $(k).value = m[k]; }); renderSetups(); }
   showDaily();
-}).catch(() => { $("view-label").textContent = "Today's scan isn't available yet. It appears after the daily job's first run. You can still scan with your own rules below."; });
+}
+function lockSite(msg) {
+  document.body.classList.add("locked");
+  $("lock-msg").textContent = msg;
+  $("lock-form").hidden = false;
+}
+function forgetSite() { SITE = ""; try { localStorage.removeItem(SKEY); } catch (e) {} }
+$("lock-form").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const v = $("lock-in").value.trim(), m = v.match(/[#&]k=([^&\s]+)/);
+  if (!v) return;
+  SITE = m ? decodeURIComponent(m[1]) : v;
+  try { localStorage.setItem(SKEY, SITE); } catch (e) {}
+  $("lock-in").value = ""; $("lock-form").hidden = true;
+  boot();
+});
+addEventListener("hashchange", () => { if (keyFromHash()) boot(); });
+$("forget").addEventListener("click", ev => { ev.preventDefault(); forgetSite(); location.reload(); });
 }
 </script>
 </body>

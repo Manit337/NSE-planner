@@ -42,6 +42,18 @@ For education and research only. This is not investment advice.
 
 Your site is then at `https://YOUR-USERNAME.github.io/nse-planner/`.
 
+## Keeping the website private
+
+Free GitHub Pages sites are public, so the daily run encrypts the website's data (picks, backtest and price history) with a key only you have. Anyone who opens the address without the key sees just a lock screen.
+
+1. Make a random key. In Terminal: `openssl rand -hex 24`, and copy what it prints.
+2. Save it as the secret `SITE_KEY` (**Settings → Secrets and variables → Actions → New repository secret**).
+3. Run the workflow. The **Open the planner** link in the email now ends in `#k=` and the key. The part after `#` is never sent to any server, and the site removes it from the address bar. Each device remembers it after the first visit.
+
+Treat that link like a password: anyone you forward it to can open the planner. To shut everyone out, change `SITE_KEY`: old links stop working and the next email has a new one. **Forget the private link on this device** at the bottom of the site locks one device again. Without `SITE_KEY` the site stays public and each run shows a "Website is public" warning.
+
+The code, `config.json` and the run logs stay public on GitHub. The logs show only counts, never picks or amounts.
+
 ## Your trades (capital that follows your results)
 
 Open **My trades** on the website to log what you buy ("I bought this" on a pick fills it in), sell by hand, and add or withdraw money. Each daily run:
