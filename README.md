@@ -1,13 +1,15 @@
 # NSE swing trade planner
 
-Every weekday morning at 7 am IST, with a backup run at 8 am, a GitHub Action:
+Every trading day in the evening, and again at 7 am IST before the next session, a GitHub Action:
 
 1. downloads the latest official NSE bhavcopy and Nifty 50 close,
 2. scans the most traded stocks with the setups in `config.json`,
 3. sizes each trade to your capital (buy-above price, stop-loss, target, quantity),
 4. backtests the same rules as a portfolio against Nifty 50,
 5. publishes the planner website on GitHub Pages, and
-6. emails you the picks, once per trading day (GitHub sometimes starts runs late, so the email can come a little after 8 am).
+6. emails you the picks twice: in the evening once NSE has published the day's data, and at 7 am on weekdays (marked "7 am" in the subject).
+
+GitHub starts scheduled runs hours late, so the schedule has many early tries. Extra runs send nothing, and a run that starts between 1:15 am and 7 am waits for 7 am. The evening email usually comes between 8 pm and midnight. `scanner/timing.py` holds these rules.
 
 If a run goes red, open it: the summary page shows the reason in plain words (for example "Email not sent: Gmail refused the login").
 
@@ -18,7 +20,7 @@ For education and research only. This is not investment advice.
 | Path | What it is |
 |---|---|
 | `config.json` | Your money settings, stock filters, setups and ranking for the daily scan |
-| `scanner/` | The daily job (Python, standard library only): `nse.py` downloads, `engine.py` scans and backtests, `run.py` ties it together and sends the email |
+| `scanner/` | The daily job (Python, standard library only): `nse.py` downloads, `engine.py` scans and backtests, `timing.py` decides when to email, `run.py` ties it together and sends the email |
 | `site/` | The website. `engine.js` is the same engine as `scanner/engine.py`; keep them in step |
 | `.github/workflows/daily.yml` | The schedule |
 | `artifact/` | The claude.ai version that reads your NSE connectors |

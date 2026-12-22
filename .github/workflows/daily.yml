@@ -2,11 +2,11 @@ name: Daily NSE scan
 
 on:
   schedule:
-    # Times are UTC (IST minus 5:30). Each run emails the latest trading day's picks once,
-    # so the Monday run sends Friday's picks.
-    - cron: "30 1 * * 1-5"    # 7:00 am IST
-    - cron: "30 2 * * 1-5"    # 8:00 am IST backup: GitHub can start runs late or skip them.
-                              # Each trading day is emailed only once, so two runs never mean two emails.
+    # Two emails: in the evening once NSE's file is out, and at 7 am IST on weekdays.
+    # GitHub starts scheduled runs 4 to 7 hours late, so there are many tries, all earlier than needed.
+    # scanner/timing.py decides from the real clock: extra runs send nothing, night runs wait for 7 am.
+    - cron: "17 8-20/2 * * 1-5"   # every 2 hours, 1:47 pm to 1:47 am IST
+    - cron: "17 14-20/2 * * 0"    # Sunday 7:47 pm to Monday 1:47 am IST, for Monday's 7 am email
   workflow_dispatch:
     inputs:
       force_email:
@@ -15,16 +15,31 @@ on:
         default: false
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
 
-concurrency:
-  group: daily-scan
-  cancel-in-progress: false
-
 jobs:
+  wait:
+    name: Wait for 7 am if needed
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    outputs:
+      go: ${{ steps.timing.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: timing
+        run: python3 -u scanner/timing.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   scan:
+    needs: wait
+    if: needs.wait.outputs.go == 'true'
+    concurrency:
+      group: daily-scan
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment:
@@ -32,6 +47,8 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # the newest trade journal, not the one from when the run was queued
 
       - uses: actions/setup-python@v5
         with:

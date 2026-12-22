@@ -4,7 +4,7 @@ Run locally:   python3 scanner/run.py            (writes out/, emails only if ma
 Environment:   GMAIL_USER, GMAIL_APP_PASSWORD, MAIL_TO   send the email through Gmail
                SITE_URL      link to the website in the email
                CAPITAL       overrides money.capital in config.json (keep your capital private)
-               FORCE_EMAIL=1 send even if this trading day was already emailed
+               FORCE_EMAIL=1 send even if no email is due (see timing.py)
                JOURNAL_KEY   passphrase of journal.enc (your trades); its capital overrides config.json
                SITE_KEY      makes the website private: its data is encrypted with this key, and only
                              the link in your email (which carries the key after #) opens it
@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine as E  # noqa: E402
 import journal  # noqa: E402
 import nse  # noqa: E402
+import timing  # noqa: E402
 
 ROOT = nse.ROOT
 OUT = os.path.join(ROOT, "out")
@@ -232,32 +233,34 @@ def main():
     print(f"Website written to out/ ({os.path.getsize(hist_p) / 1e6:.1f} MB of history{', private' if site_key else ''})")
 
     # ----- email -----
+    state_p = os.path.join(nse.CACHE, "state.json")
+    try:
+        with open(state_p) as fh:
+            state = json.load(fh)
+    except (OSError, ValueError):
+        state = {}
     mail = dict(latest, picks=[dict(clean(p), qty=p["qty"]) for p in my_picks], rest=[clean(p) for p in my_rest], risk_rs=risk_rs)
     site_url = os.environ.get("SITE_URL", "")
     if site_url and site_key:  # the key goes after #, which browsers never send to any server
         site_url += "#k=" + quote(site_key, safe="")
-    body = email_html(mail, f, site_url, jstate, jerr, state_last_emailed())
+    body = email_html(mail, f, site_url, jstate, jerr, timing.news_since(state, asof_s))
     with open(os.path.join(ROOT, "email-preview.html"), "w", encoding="utf-8") as fh:
         fh.write(body)
-    # Email each trading day once. GitHub often starts scheduled runs hours late (even after
-    # midnight), so compare with the last day emailed rather than with today's date.
-    state_p = os.path.join(nse.CACHE, "state.json")
-    try:
-        state = json.load(open(state_p))
-    except (OSError, ValueError):
-        state = {}
+    # Two emails per trading day: in the evening when its data is out, and at 7 am before the next session.
+    now = datetime.now(IST)
+    slot = timing.email_slot(now, asof_s, state, os.environ.get("FORCE_EMAIL") == "1")
     fail_p = os.path.join(ROOT, "mail-failed.txt")
     if os.path.exists(fail_p):
         os.remove(fail_p)
     missing = [k for k, v in zip(("GMAIL_USER", "GMAIL_APP_PASSWORD", "MAIL_TO"), mail_settings()) if not v]
     if missing:
         print(f"::warning title=Email not set up::Missing secret(s): {', '.join(missing)}. The website was still updated.")
-    elif asof_s <= state.get("emailed", "") and os.environ.get("FORCE_EMAIL") != "1":
-        print(f"Picks for {asof_s} were already emailed; no new NSE data since (holiday, or not published yet).")
+    elif not slot:
+        print(f"No email due: picks for {asof_s} were already emailed and there is no newer NSE data yet.")
     else:
         try:
-            send(body, mail)
-            state["emailed"] = asof_s
+            send(body, mail, slot)
+            state = timing.mark_sent(state, slot, now, asof_s)
             os.makedirs(nse.CACHE, exist_ok=True)
             with open(state_p, "w") as fh:
                 json.dump(state, fh)
@@ -280,14 +283,6 @@ def mail_failed(path, msg):
 
 def fmt(x):
     return f"{x:,.2f}"
-
-
-def state_last_emailed():
-    try:
-        with open(os.path.join(nse.CACHE, "state.json")) as fh:
-            return json.load(fh).get("emailed", "")
-    except (OSError, ValueError):
-        return ""
 
 
 def portfolio_html(J, jerr, since):
@@ -377,7 +372,7 @@ def mail_settings():
     return user, pw, to
 
 
-def send(body, L):
+def send(body, L, slot):
     user, pw, to = mail_settings()
     if "@" not in user:
         raise ValueError("GMAIL_USER must be your full Gmail address, like name@gmail.com")
@@ -386,7 +381,7 @@ def send(body, L):
               "after removing spaces; a Gmail app password has 16.")
     m = MIMEMultipart("alternative")
     d = datetime.fromisoformat(L["asof"]).strftime("%d %b %Y")
-    m["Subject"] = f"NSE picks {d}: " + (", ".join(p["sym"] for p in L["picks"]) if L["picks"] else "no trades today")
+    m["Subject"] = f"NSE picks {d}{' (7 am)' if slot == 'morning' else ''}: " + (", ".join(p["sym"] for p in L["picks"]) if L["picks"] else "no trades today")
     m["From"], m["To"] = user, ", ".join(to)
     text = "\n".join(f"{p['sym']} ({p['setup']}): buy above {p['entry']:.2f}, stop {p['stop']:.2f}, target {p['target']:.2f}, qty {p['qty']}" for p in L["picks"]) or "No trades today."
     m.attach(MIMEText(text, "plain", "utf-8"))
