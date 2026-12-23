@@ -3,7 +3,7 @@
 Every trading day in the evening, and again at 7 am IST before the next session, a GitHub Action:
 
 1. downloads the latest official NSE bhavcopy and Nifty 50 close,
-2. scans the most traded stocks with the setups in `config.json`,
+2. scans the most traded stocks with the setups in `config.json`: price and volume rules, plus company profit growth,
 3. sizes each trade to your capital (buy-above price, stop-loss, target, quantity),
 4. backtests the same rules as a portfolio against Nifty 50,
 5. publishes the planner website on GitHub Pages, and
@@ -20,7 +20,7 @@ For education and research only. This is not investment advice.
 | Path | What it is |
 |---|---|
 | `config.json` | Your money settings, stock filters, setups and ranking for the daily scan |
-| `scanner/` | The daily job (Python, standard library only): `nse.py` downloads, `engine.py` scans and backtests, `timing.py` decides when to email, `run.py` ties it together and sends the email |
+| `scanner/` | The daily job (Python, standard library only): `nse.py` downloads, `fund.py` downloads P/E, profit growth and watch lists, `engine.py` scans and backtests, `timing.py` decides when to email, `run.py` ties it together and sends the email |
 | `site/` | The website. `engine.js` is the same engine as `scanner/engine.py`; keep them in step |
 | `.github/workflows/daily.yml` | The schedule |
 | `artifact/` | The claude.ai version that reads your NSE connectors |
@@ -75,6 +75,16 @@ Once it is set up, put placeholders back in `config.json` (`capital` 500000, `in
 ## Changing the rules
 
 On the website, edit setups under **Your rules**, scan to check them, then open **Use these rules for the daily email**, copy the config and paste it over `config.json` on GitHub (pencil icon → paste → Commit). The next run uses it.
+
+## Fundamentals
+
+`scanner/fund.py` reads NSE's daily P/E and surveillance files, one per week since May 2024 (when the P/E archive starts). They give three values you can use in any condition:
+
+- **Profit growth in a year, %** (`epsg`): earnings per share over the last 4 quarters against a year earlier. Not known, so never true, for loss-making companies and those listed for less than about a year.
+- **P/E** (`pe`): not known for loss-making companies.
+- **On an NSE watch list** (`watch`): 1 for GSM, ASM, ESM, insolvency, default, high pledging or losses.
+
+Both setups need profit growth above 25%. Watch lists and announced results dates are shown as warnings on each pick. NSE has no simple file for debt or sales growth, so those are not checked. Backtests of the growth rule only start in about May 2025, when a year of P/E history exists.
 
 ## Running it on your Mac
 

@@ -252,7 +252,7 @@ body.locked #lock{display:block}
   <div class="steps">
     <div><h3>1. Daily data</h3><p>After each trading day, NSE's official bhavcopy file is downloaded. The site keeps the most traded stocks still trading, with up to two years of daily prices.</p></div>
     <div><h3>2. Pick the stocks</h3><p>Stocks are filtered by price, 20-day average turnover and distance from the 52-week high, then the highest-turnover names are scanned.</p></div>
-    <div><h3>3. Test the setups</h3><p>Each setup is a list of conditions that must all be true: price against averages, RSI, MACD, volume against its average, breakouts above past highs, returns over a period.</p></div>
+    <div><h3>3. Test the setups</h3><p>Each setup is a list of conditions that must all be true: price against averages, RSI, MACD, volume against its average, breakouts above past highs, returns over a period, and company profit growth and P/E.</p></div>
     <div><h3>4. Set the levels</h3><p>Entry above the signal-day high (or at next open), a stop by ATR, recent low or percent, and a target by reward:risk, percent or ATR.</p></div>
     <div><h3>5. Size and rank</h3><p>Quantity = rupees at risk ÷ (entry − stop), capped by the max per stock and the cash left. Picks fill slots in rank order.</p></div>
     <div><h3>6. Backtest and email</h3><p>The same rules run day by day as one portfolio with costs and are compared with Nifty 50. The picks are emailed in the evening and again at 7 am on weekdays, before the market opens.</p></div>
@@ -437,6 +437,15 @@ RULES.forEach(k => $(k).addEventListener("change", () => { save(); $("cfg").valu
 
 /* ---------- rendering ---------- */
 let VIEW = null, LATEST = null;
+function fundLine(v) {
+  if (!v) return "";
+  const t = [], w = [];
+  if (v.epsg != null) t.push(v.epsg >= 999 ? "Turned to profit" : `Profit ${v.epsg >= 0 ? "+" : ""}${v.epsg.toFixed(0)}% in a year`);
+  if (v.pe != null) t.push(`P/E ${v.pe.toFixed(0)}`);
+  if (v.results) w.push(`Results due ${fmtDate(v.results)}`);
+  if (v.watch) w.push("On an NSE watch list");
+  return (t.length ? `<div class="meta">${esc(t.join(" · "))}</div>` : "") + (w.length ? `<div class="meta" style="color:var(--amb)">${esc(w.join(" · "))}</div>` : "");
+}
 function card(p, asof) {
   const risk = p.entry - p.stop;
   const how = p.type === "open" ? `Buy at the next open, then set the stop and target from your fill price.` : `Next session: buy stop-limit above ₹${px(p.entry)}.`;
@@ -446,6 +455,7 @@ function card(p, asof) {
     <div class="qty"><span class="meta">Quantity</span><b>${p.qty.toLocaleString("en-IN")} sh</b></div>
     <div class="meta">Needs ${inr(p.qty * p.entry)} · Risk ${inr(p.qty * risk)} (${(risk / p.entry * 100).toFixed(1)}% stop) · Reward ${inr(p.qty * (p.target - p.entry))}</div>
     <div class="meta">Closed at ₹${px(p.close)} on ${esc(fmtDate(p.date || asof))} · past signals ${p.bt && p.bt.n ? `${p.bt.n}, ${(p.bt.w * 100).toFixed(0)}% won, avg ${p.bt.avg >= 0 ? "+" : ""}${p.bt.avg.toFixed(2)}R` : "none"}</div>
+    ${fundLine(p.fund)}
     <div class="how">${esc(how)}</div>
     <div><button type="button" class="ghost" data-buy="${esc(p.sym)}">I bought this</button></div>
   </article>`;
@@ -559,12 +569,12 @@ async function runCustom(ev) {
     const stocks = [], every = [];
     for (let k = 0; k < syms.length && !stopFlag; k++) {
       const bars = H.data[syms[k]].filter(b => b[0] >= cut);
-      if (bars.length >= 40) { const d = E.prep(syms[k], bars); if (d.c.length >= 40) { d.sig = E.signalsFor(d, setups); d.bt = E.everySignal(d, setups); every.push(...d.bt); stocks.push(d); } }
+      if (bars.length >= 40) { const d = E.prep(syms[k], bars, (H.fund || {})[syms[k]] || []); if (d.c.length >= 40) { d.sig = E.signalsFor(d, setups); d.bt = E.everySignal(d, setups); every.push(...d.bt); stocks.push(d); } }
       if (k % 10 === 0) { setProg(0.5 + 0.4 * k / syms.length, `Testing setups: ${k} of ${syms.length} stocks…`); await tick(); }
     }
     setProg(0.92, "Running the portfolio backtest…"); await tick();
     const sigs = [];
-    stocks.forEach(d => { const i = d.c.length - 1, p = d.sig.get(i); if (p) sigs.push({...p, sym: d.sym, date: d.dt[i], close: d.c[i], rank: E.val(d, S.rank, i), bt: E.stat(d.bt)}); });
+    stocks.forEach(d => { const i = d.c.length - 1, p = d.sig.get(i); if (p) sigs.push({...p, sym: d.sym, date: d.dt[i], close: d.c[i], rank: E.val(d, S.rank, i), bt: E.stat(d.bt), fund: Object.fromEntries(["pe", "epsg", "watch"].map(k => { const x = E.val(d, {k}, i); return [k, isNaN(x) ? null : x]; }))}); });
     sigs.sort((a, b) => E.rk(b.rank) === E.rk(a.rank) ? 0 : E.rk(b.rank) > E.rk(a.rank) ? 1 : -1);
     const bt = E.portfolio(stocks, f, nifty, S.rank), T = bt.trades, c = bt.curve;
     let peak = -Infinity, mdd = 0; c.forEach(x => { peak = Math.max(peak, x.eq); mdd = Math.min(mdd, x.eq / peak - 1); });

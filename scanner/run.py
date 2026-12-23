@@ -24,6 +24,7 @@ from email.mime.text import MIMEText
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine as E  # noqa: E402
+import fund  # noqa: E402
 import journal  # noqa: E402
 import nse  # noqa: E402
 import timing  # noqa: E402
@@ -78,6 +79,9 @@ def main():
     asof = days[-1]
     asof_s = asof.isoformat()
     print(f"Latest trading day: {asof_s}")
+    fdays = fund.update(days, today)
+    funds = fund.load(fdays)
+    print(f"Fundamentals: {len(fdays)} weeks, newest {fdays[-1] if fdays else 'none'}")
 
     # ----- website data set: the most traded stocks still trading today -----
     site_cut = E.cutoff(asof, site["months"])
@@ -105,13 +109,22 @@ def main():
     # ----- scan -----
     setups = [s for s in cfg["setups"] if s.get("on", True) and s.get("conds")]
     rank = cfg["rank"]
+    fnote = ""
+    if fund.uses(setups):
+        if not fdays:
+            setups = fund.without(setups)
+            fnote = "Company fundamentals could not be downloaded, so these picks are technical only."
+        elif (asof - fdays[-1]).days > 14:
+            fnote = f"Company fundamentals are old (from {fdays[-1]:%d %b %Y}): NSE's newer files could not be downloaded."
+        if fnote:
+            print(f"::warning title=Fundamentals::{fnote}")
     syms = E.pick_universe(site_data, scan, extra)
     scan_cut = E.cutoff(asof, scan["months"])
     stocks = []
     for s in syms:
         bars = [b for b in site_data[s] if b[0] >= scan_cut]
         if len(bars) >= 40:
-            d = E.prep(s, bars)
+            d = E.prep(s, bars, funds.get(s, []))
             if len(d["c"]) >= 40:
                 d["sig"] = E.signals_for(d, setups)
                 stocks.append(d)
@@ -148,7 +161,11 @@ def main():
         i = len(d["c"]) - 1
         p = d["sig"].get(i)
         if p:
-            sigs.append({**p, "sym": d["sym"], "date": d["dt"][i], "close": d["c"][i], "rank": E.val(d, rank, i), "bt": E.stat(d["bt"])})
+            fv = {k: None if E.isnan(x) else round(x, 1) for k in fund.KEYS for x in [E.val(d, {"k": k}, i)]}
+            sigs.append({**p, "sym": d["sym"], "date": d["dt"][i], "close": d["c"][i], "rank": E.val(d, rank, i), "bt": E.stat(d["bt"]), "fund": fv})
+    due = fund.results_dates(today) if sigs else {}
+    for s in sigs:
+        s["fund"]["results"] = due.get(s["sym"]) if due is not None else None
     sigs.sort(key=lambda s: -E.rank_key(s["rank"]))
 
     def allocate(sigs):
@@ -185,12 +202,13 @@ def main():
 
     def clean(p):
         # No quantities or rupee amounts: the website is public and those would reveal your capital.
-        o = {k: p[k] for k in ("sym", "setup", "type", "entry", "stop", "target", "date", "close", "rank", "bt") if k in p}
+        o = {k: p[k] for k in ("sym", "setup", "type", "entry", "stop", "target", "date", "close", "rank", "bt", "fund") if k in p}
         if E.isnan(o["rank"]):
             o["rank"] = None  # NaN is not valid JSON
         return o
     step = max(1, len(c) // 400)
     latest = {
+        "fund_note": fnote, "results_read": due is not None,
         "asof": asof_s, "generated": datetime.now(IST).isoformat(timespec="minutes"), "weak": weak_now,
         "risk_pct": f["risk"] * (0.5 if weak_now and f["mkt"] == "halve" else 1), "scanned": len(stocks),
         "picks": [clean(p) for p in picks], "rest": [clean(p) for p in rest],
@@ -215,7 +233,8 @@ def main():
     di = {t: i for i, t in enumerate(dates)}
     hist = {"asof": asof_s, "months": site["months"], "dates": dates,
             "nifty": [[t, nifty_raw[t]] for t in nifty_dates],
-            "stocks": {s: [[di[b[0]], b[1], b[2], b[3], b[4], b[5]] for b in bars] for s, bars in site_data.items()}}
+            "stocks": {s: [[di[b[0]], b[1], b[2], b[3], b[4], b[5]] for b in bars] for s, bars in site_data.items()},
+            "fund": {s: funds[s] for s in site_data if s in funds}}
     site_key = os.environ.get("SITE_KEY", "").strip()
     for name, obj in (("history", hist), ("latest", latest)):
         if site_key:  # private website: only the link in your email (it carries the key) opens it
@@ -285,6 +304,21 @@ def fmt(x):
     return f"{x:,.2f}"
 
 
+def fund_text(x):
+    """'Profit +32% in a year · P/E 28', and a list of warnings, for one pick."""
+    v, g = x.get("fund") or {}, []
+    if v.get("epsg") is not None:
+        g.append("Turned to profit" if v["epsg"] >= 999 else f"Profit {v['epsg']:+.0f}% in a year")
+    if v.get("pe") is not None:
+        g.append(f"P/E {v['pe']:.0f}")
+    warn = []
+    if v.get("results"):
+        warn.append(f"Results due {datetime.fromisoformat(v['results']).strftime('%d %b')}")
+    if v.get("watch"):
+        warn.append("On an NSE watch list")
+    return " · ".join(g), warn
+
+
 def portfolio_html(J, jerr, since):
     """Your money, trades closed since the last email, things to act on, and open trades."""
     if not J:
@@ -332,31 +366,41 @@ def email_html(L, f, site_url, J=None, jerr=None, since=""):
     b = L["backtest"]
     td = 'style="padding:8px 10px;border-bottom:1px solid #e3e7e5;text-align:right;white-space:nowrap"'
     tl = 'style="padding:8px 10px;border-bottom:1px solid #e3e7e5;text-align:left;white-space:nowrap"'
+    def fcell(x):
+        t, warn = fund_text(x)
+        return (f"<br><span style='color:#5a5f6a;font-size:13px'>{html.escape(t)}</span>" if t else "") + \
+            "".join(f"<br><span style='color:#9a6200;font-size:13px'>{html.escape(w)}</span>" for w in warn)
     rows = "".join(
-        f"<tr><td {tl}><b>{html.escape(x['sym'])}</b><br><span style='color:#5a5f6a;font-size:13px'>{html.escape(x['setup'])}</span></td>"
+        f"<tr><td {tl}><b>{html.escape(x['sym'])}</b><br><span style='color:#5a5f6a;font-size:13px'>{html.escape(x['setup'])}</span>{fcell(x)}</td>"
         f"<td {td}>{'Buy near' if x['type'] == 'open' else 'Above'} {fmt(x['entry'])}</td>"
         f"<td {td} style='color:#c0362c'>{fmt(x['stop'])}</td><td {td}>{fmt(x['target'])}</td>"
         f"<td {td}><b>{x['qty']:,}</b></td><td {td}>{inr(x['qty'] * x['entry'])}</td><td {td}>{inr(x['qty'] * (x['entry'] - x['stop']))}</td></tr>"
         for x in p)
     head = "".join(f"<th {tl if i == 0 else td}>{h}</th>" for i, h in enumerate(["Stock", "Buy", "Stop-loss", "Target", "Qty", "Needs", "Risk"]))
     table = (f"<table style='border-collapse:collapse;font-size:14px;width:100%'><thead><tr style='color:#5a5f6a'>{head}</tr></thead><tbody>{rows}</tbody></table>"
-             if p else "<p style='background:#eafaf2;padding:14px;border-radius:8px'>No stock met your setups today. No trade is a valid answer: don't force one.</p>")
+             if p else f"<p style='background:#eafaf2;padding:14px;border-radius:8px'>{len(L['rest'])} stock{'s' if len(L['rest']) != 1 else ''} met your setups, but none fits your money settings: "
+             f"no free slot or cash, or one share risks more than {inr(L['risk_rs'])}.</p>" if L["rest"]
+             else "<p style='background:#eafaf2;padding:14px;border-radius:8px'>No stock met your setups today. No trade is a valid answer: don't force one.</p>")
     more = ""
     if L["rest"]:
-        more = "<p style='color:#5a5f6a;font-size:14px'>Also qualified, no slot or cash left: " + ", ".join(html.escape(x["sym"]) for x in L["rest"][:15]) + "</p>"
+        more = "<p style='color:#5a5f6a;font-size:14px'>Also qualified, but didn't fit your slots, cash or risk per trade: " + ", ".join(html.escape(x["sym"]) for x in L["rest"][:15]) + "</p>"
     bt = ""
     if b["trades"]:
         bt = (f"<p style='color:#5a5f6a;font-size:14px'>Backtest of these rules on {L['scanned']} stocks, {b['from']} to {b['to']}: "
               f"{b['ret']:+.1f}% vs Nifty 50 {b['nret']:+.1f}%, {b['trades']} trades, {b['win'] * 100:.0f}% won, "
               f"worst drawdown {b['mdd']:.1f}%.</p>" if b["nret"] is not None else "")
     link = f"<p><a href='{html.escape(site_url)}' style='color:#007a47;font-weight:600'>Open the planner</a></p>" if site_url else ""
+    notes = [L["fund_note"]] if L.get("fund_note") else []
+    if p and not L.get("results_read", True):
+        notes.append("NSE's results calendar could not be read. Check each stock's next results date yourself.")
+    fnote = "".join(f"<p style='color:#9a6200'>{html.escape(n)}</p>" for n in notes)
     weak = "<p style='color:#9a6200'>Nifty 50 is below its average, so risk per trade is halved.</p>" if L["weak"] and f["mkt"] == "halve" else ""
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#fff;color:#0b0b10;font:15px/1.5 Arial,sans-serif">
 <div style="max-width:680px;margin:0 auto;padding:20px">
 <div style="background:#00a862;color:#fff;padding:18px 20px;border-radius:10px">
 <div style="font-size:14px;opacity:.9">NSE swing trade plan · {d}</div>
 <div style="font-size:28px;font-weight:700">{len(p)} trade{'s' if len(p) != 1 else ''} · risk {inr(L['risk_rs'])} each</div></div>
-{weak}<p>Place each as a buy stop-limit order for the next session. Once filled, set the stop-loss and target with your broker straight away.</p>
+{weak}{fnote}<p>Place each as a buy stop-limit order for the next session. Once filled, set the stop-loss and target with your broker straight away.</p>
 {table}{more}{portfolio_html(J, jerr, since)}{bt}{link}
 <p style="color:#5a5f6a;font-size:12px">Mechanical rule output for education and research, not investment advice or a recommendation from a SEBI-registered adviser. Prices are unadjusted NSE bhavcopy data.</p>
 </div></body></html>"""
@@ -383,7 +427,7 @@ def send(body, L, slot):
     d = datetime.fromisoformat(L["asof"]).strftime("%d %b %Y")
     m["Subject"] = f"NSE picks {d}{' (7 am)' if slot == 'morning' else ''}: " + (", ".join(p["sym"] for p in L["picks"]) if L["picks"] else "no trades today")
     m["From"], m["To"] = user, ", ".join(to)
-    text = "\n".join(f"{p['sym']} ({p['setup']}): buy above {p['entry']:.2f}, stop {p['stop']:.2f}, target {p['target']:.2f}, qty {p['qty']}" for p in L["picks"]) or "No trades today."
+    text = "\n".join(f"{p['sym']} ({p['setup']}): buy above {p['entry']:.2f}, stop {p['stop']:.2f}, target {p['target']:.2f}, qty {p['qty']}. " + ". ".join([t for t in [fund_text(p)[0]] if t] + fund_text(p)[1]) for p in L["picks"]) or "No trades today."
     m.attach(MIMEText(text, "plain", "utf-8"))
     m.attach(MIMEText(body, "html", "utf-8"))
     msg = m.as_string()

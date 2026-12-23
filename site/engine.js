@@ -15,6 +15,7 @@ const IND = {
   ret: {l: "% return over", n: 63},
   macd: {l: "MACD line"}, macds: {l: "MACD signal"}, macdh: {l: "MACD histogram"},
   bbu: {l: "Bollinger upper", n: 20}, bbl: {l: "Bollinger lower", n: 20},
+  pe: {l: "P/E (0 or less = never true)"}, epsg: {l: "Profit growth in a year, %"}, watch: {l: "On an NSE watch list (1 = yes)"},
   num: {l: "Number"}
 };
 const OPS = {gt: ">", lt: "<", ge: "≥", le: "≤", xa: "crosses above", xb: "crosses below"};
@@ -81,6 +82,15 @@ function series(d, k, n) {
       s = d.c.map((_, i) => { if (i < n - 1) return NaN; let q = 0; for (let j = i - n + 1; j <= i; j++) q += (d.c[j] - mid[i]) ** 2; return mid[i] + sg * 2 * Math.sqrt(q / n); });
       break;
     }
+    case "pe": case "epsg": case "watch": {  // d.fund: [[date, eps, growth, watch], ...], see scanner/fund.py
+      const F = d.fund, at = {pe: 1, epsg: 2, watch: 3}[k]; let j = -1;
+      s = d.c.map((c, i) => {
+        while (j + 1 < F.length && F[j+1][0] <= d.dt[i]) j++;
+        const x = j >= 0 ? F[j][at] : null;
+        return x == null || (k === "pe" && x <= 0) ? NaN : k === "pe" ? c / x : x;
+      });
+      break;
+    }
     default: s = d.c.map(() => NaN);
   }
   return (d.m[key] = s);
@@ -143,11 +153,11 @@ function exitAt(d, P, j) {
 }
 
 /* bars: [[date, o, h, l, c, v], ...] sorted. Cuts history before a one-day drop over 30% (split/bonus). */
-function prep(sym, bars) {
+function prep(sym, bars, fund = []) {
   let cut = 0;
   for (let i = 1; i < bars.length; i++) if (bars[i][4] < 0.7 * bars[i-1][4]) cut = i;
   bars = bars.slice(cut);
-  const d = {sym, dt: bars.map(b => b[0]), o: bars.map(b => b[1]), h: bars.map(b => b[2]), l: bars.map(b => b[3]), c: bars.map(b => b[4]), v: bars.map(b => b[5]), m: {}, cut: cut > 0};
+  const d = {sym, dt: bars.map(b => b[0]), o: bars.map(b => b[1]), h: bars.map(b => b[2]), l: bars.map(b => b[3]), c: bars.map(b => b[4]), v: bars.map(b => b[5]), m: {}, cut: cut > 0, fund};
   d.ix = new Map(d.dt.map((x, i) => [x, i]));
   return d;
 }

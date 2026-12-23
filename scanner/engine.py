@@ -11,7 +11,8 @@ IND = {
     "close": {}, "open": {}, "high": {}, "low": {}, "volume": {}, "tov": {},
     "sma": {"n": 20}, "ema": {"n": 20}, "rsi": {"n": 14}, "atr": {"n": 14}, "atrp": {"n": 14},
     "hh": {"n": 20}, "ll": {"n": 20}, "hc": {"n": 20}, "avgvol": {"n": 20}, "ret": {"n": 63},
-    "macd": {}, "macds": {}, "macdh": {}, "bbu": {"n": 20}, "bbl": {"n": 20}, "num": {},
+    "macd": {}, "macds": {}, "macdh": {}, "bbu": {"n": 20}, "bbl": {"n": 20},
+    "pe": {}, "epsg": {}, "watch": {}, "num": {},
 }
 
 
@@ -144,6 +145,13 @@ def series(d, k, n):
                 continue
             q = sum((c[j] - mid[i]) ** 2 for j in range(i - n + 1, i + 1))
             s.append(mid[i] + sg * 2 * math.sqrt(q / n))
+    elif k in ("pe", "epsg", "watch"):
+        s, j, F = [], -1, d["fund"]  # F: [(date, eps, growth, watch)], see fund.py
+        for i in range(len(c)):
+            while j + 1 < len(F) and F[j + 1][0] <= d["dt"][i]:
+                j += 1
+            x = F[j][{"pe": 1, "epsg": 2, "watch": 3}[k]] if j >= 0 else None
+            s.append(NAN if x is None or (k == "pe" and x <= 0) else c[i] / x if k == "pe" else x)
     else:
         s = [NAN] * len(c)
     d["m"][key] = s
@@ -248,7 +256,7 @@ def exit_at(d, P, j):
 
 
 # ---------- data prep ----------
-def prep(sym, bars):
+def prep(sym, bars, fund=()):
     """bars: [(date, o, h, l, c, v)] sorted. Cuts history before a one-day drop of more than 30% (split/bonus)."""
     cut = 0
     for i in range(1, len(bars)):
@@ -256,7 +264,7 @@ def prep(sym, bars):
             cut = i
     bars = bars[cut:]
     d = {"sym": sym, "dt": [b[0] for b in bars], "o": [b[1] for b in bars], "h": [b[2] for b in bars],
-         "l": [b[3] for b in bars], "c": [b[4] for b in bars], "v": [b[5] for b in bars], "m": {}, "cut": cut > 0}
+         "l": [b[3] for b in bars], "c": [b[4] for b in bars], "v": [b[5] for b in bars], "m": {}, "cut": cut > 0, "fund": fund}
     d["ix"] = {x: i for i, x in enumerate(d["dt"])}
     return d
 
